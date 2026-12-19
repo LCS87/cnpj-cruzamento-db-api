@@ -223,7 +223,7 @@ Suíte permanente em `tests/` (**pytest + FastAPI TestClient**), sem necessidade
 MySQL ou acesso à rede — banco e API externa são mockados:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python -m pytest            # suíte completa
 python -m pytest -v tests/test_security.py   # módulo específico
 ```
@@ -316,7 +316,12 @@ docker compose up db
 
 O banco MySQL é inicializado automaticamente com o schema de `database/schema.sql`.
 
-> Atenção: `docker compose down -v` apaga o volume do banco. Faça backup antes.
+A imagem roda com usuário não-root (`appuser`, uid 1000), e o `docker-compose.yml`:
+- expõe o MySQL apenas em `127.0.0.1:3306` (nunca na rede externa);
+- persiste `jobs.db` e `api_cache.db` no volume nomeado `app_data` (não se perdem ao recriar o container);
+- usa `.dockerignore` para não copiar `.env`, `.git`, `input/`, `output_cruzamento/` e artefatos locais para a imagem.
+
+> Atenção: `docker compose down -v` apaga os volumes do banco e do estado da aplicação. Faça backup antes.
 
 ---
 

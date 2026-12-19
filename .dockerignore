@@ -1,0 +1,16 @@
+# Nunca copiar segredos nem artefatos locais para a imagem
+.git
+.gitignore
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+*.egg-info/
+input/
+output_cruzamento/
+*.db
+*.log
+tests/
+README.md
+PLANO-MELHORIAS.md

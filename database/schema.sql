@@ -43,7 +43,6 @@ CREATE TABLE IF NOT EXISTS estabelecimentos (
     correio_eletronico VARCHAR(115),
     indicador_mei VARCHAR(1),
     PRIMARY KEY (cnpj_basico, cnpj_ordem, cnpj_dv),
-    INDEX idx_cnpj_completo (cnpj_basico, cnpj_ordem, cnpj_dv),
     INDEX idx_uf (uf),
     INDEX idx_situacao (situacao_cadastral),
     INDEX idx_municipio (codigo_municipio),

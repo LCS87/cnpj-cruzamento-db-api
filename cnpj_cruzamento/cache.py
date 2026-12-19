@@ -32,6 +32,8 @@ _TTL_DIAS = float(os.getenv("API_CACHE_TTL_DIAS", "7"))
 
 _lock = threading.Lock()
 _inicializado = False
+_gravacoes = 0
+_PODA_A_CADA = 500
 
 
 def _conectar() -> sqlite3.Connection:
@@ -111,9 +113,14 @@ def gravar(cnpj: str, token: str, payload: dict):
                     "VALUES (?, ?, ?, ?)",
                     (cnpj, _hash_token(token), json.dumps(payload, ensure_ascii=False), time.time()),
                 )
-                # Poda ocasional de expirados (a cada ~500 gravações não é necessário
-                # controle fino; DELETE simples por TTL basta)
-                conn.execute("DELETE FROM cache_api WHERE criado_em < ?", (time.time() - _TTL_DIAS * 86400 * 2,))
+                # Poda de expirados a cada N gravações (evita um DELETE/scan por escrita).
+                global _gravacoes
+                _gravacoes += 1
+                if _gravacoes % _PODA_A_CADA == 0:
+                    conn.execute(
+                        "DELETE FROM cache_api WHERE criado_em < ?",
+                        (time.time() - _TTL_DIAS * 86400 * 2,),
+                    )
                 conn.commit()
             finally:
                 conn.close()

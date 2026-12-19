@@ -7,9 +7,13 @@ services:
       - .env
     environment:
       DB_HOST: db
+      # Estado (jobs e cache) em volume nomeado: sobrevive a recriação do container
+      JOB_DB_PATH: /app/data/jobs.db
+      API_CACHE_PATH: /app/data/api_cache.db
     volumes:
       - ./input:/app/input
       - ./output_cruzamento:/app/output_cruzamento
+      - app_data:/app/data
     depends_on:
       db:
         condition: service_healthy
@@ -21,7 +25,8 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
       MYSQL_DATABASE: ${DB_DATABASE:-cnpj_db}
     ports:
-      - "3306:3306"
+      # Só acessível pelo host local — nunca exposto à rede
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
@@ -34,3 +39,4 @@ services:
 
 volumes:
   mysql_data:
+  app_data:

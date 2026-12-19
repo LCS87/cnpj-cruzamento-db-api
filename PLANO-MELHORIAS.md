@@ -1,7 +1,7 @@
 # 📋 Plano de Melhorias — cnpj-cruzamento-db-api
 
-> **Status:** Planejamento (nenhum código alterado ainda)
-> **Data:** 21/10/2026
+> **Status:** Fases 1–3 implementadas; pendências revisadas em 19/12/2026
+> **Data:** 21/10/2026 (atualizado em 19/12/2026)
 > **Base da análise:** commit `0bd1a8e` — inspeção completa de `api/`, `cnpj_cruzamento/`, `src/`, `database/`, `Dockerfile`, `docker-compose.yml`, `config.yaml`, `.env.example` e `requirements.txt`.
 
 ---
@@ -120,7 +120,8 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] API Key + rate limiting + CORS configurável — `src/security.py` (X-API-Key com hash SHA-256 + comparação constant-time; limiter de janela deslizante; `CORS_ORIGINS` por env)
 - [x] Fix path traversal/upload validation/tamanho máximo — `sanitize_filename` + `validar_caminho_dentro_da_pasta` + leitura em chunks com HTTP 413
 - [x] Redação de segredos em logs (`RedacaoSegredosFilter`) + token nunca exposto em respostas (health mostra apenas "configurado/ausente")
-- [ ] Usuário MySQL não-root + `.dockerignore` + container não-root
+- [x] `.dockerignore` + container não-root (uid 1000)
+- [ ] Usuário MySQL não-root (o compose ainda compartilha a senha root)
 - [x] Validação de dígitos CNPJ (módulo 11 oficial) + try/except no worker de job (jobs não ficam presos em "processing")
 - [x] Deduplicação de CNPJs + cache em SQLite (`cnpj_cruzamento/cache.py`, TTL configurável, isolamento por hash de token) — Fase 2
 - [ ] Lockfile de dependências
@@ -131,7 +132,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Batch de consultas MySQL (query `IN` única por arquivo + cache por conexão) — Fase 2
 - [ ] Connection pooling (SQLAlchemy)
 - [ ] Migrações (Alembic) + tabela de histórico de jobs
-- [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (68 casos: segurança, persistência, endpoints, interface web); [ ] ruff/mypy/pre-commit
+- [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (93 casos: segurança, persistência, endpoints, interface web); [ ] ruff/mypy/pre-commit
 - [ ] CI/CD GitHub Actions + Trivy
 
 ### Fase 3 — Observabilidade & Interface (4–6 semanas)

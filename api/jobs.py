@@ -3,7 +3,7 @@ Gerenciamento de jobs com persistência em SQLite (WAL).
 
 Os jobs sobrevivem a reinicializações da API. O estado em memória é apenas
 um cache de leitura; toda mutação é gravada no arquivo `jobs.db` ao lado do
-bank de dados configurado (pasta raiz, ou JOB_DB_PATH via env).
+banco de dados configurado (pasta raiz, ou JOB_DB_PATH via env).
 """
 import json
 import logging
@@ -22,12 +22,6 @@ _DB_PATH = os.getenv("JOB_DB_PATH", os.path.join(os.path.dirname(os.path.dirname
 _lock = threading.RLock()
 _cache: dict[str, JobResponse] = {}
 _inicializado = False
-
-_CAMPOS = [
-    "job_id", "status", "arquivo", "total", "processados", "progresso_pct",
-    "coincide", "divergente", "erros", "tempo_segundos", "download_url", "mensagem",
-    "criado_em", "atualizado_em",
-]
 
 
 def _conectar() -> sqlite3.Connection:

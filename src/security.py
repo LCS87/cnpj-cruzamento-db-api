@@ -45,9 +45,6 @@ def _hash_chave(chave: str) -> str:
 
 _HASHES_VALIDOS = {_hash_chave(k) for k in API_KEYS_RAW}
 
-# Hashes de exemplo para documentação/README (não funcionam como credencial real)
-EXEMPLO_HASH = _hash_chave("exemplo-de-chave-nao-use-em-producao")
-
 
 class RateLimiter:
     """Limitador de requisições por cliente (janela deslizante, em memória)."""

@@ -31,6 +31,6 @@ METRICS_PUBLICA = os.getenv("METRICS_PUBLICA", "false").lower() in ("1", "true",
     ),
     dependencies=[] if METRICS_PUBLICA else [Depends(security.verificar_api_key)],
 )
-async def metrics(_: None = Depends(lambda: None)):
+async def metrics():
     corpo, content_type = obs.render_metrics()
     return Response(content=corpo, media_type=content_type)

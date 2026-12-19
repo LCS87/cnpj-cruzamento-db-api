@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from utils import setup_logging
