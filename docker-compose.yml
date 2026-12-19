@@ -1,3 +1,21 @@
+x-app-environment: &app-environment
+  DB_HOST: db
+  # No Docker, a app usa o usuário criado pelo entrypoint do MySQL
+  # (independente do DB_USER/DB_PASSWORD usados no modo local).
+  DB_USER: ${MYSQL_APP_USER:-app}
+  DB_PASSWORD: ${MYSQL_APP_PASSWORD:-app}
+  # Estado (jobs e cache) em volume nomeado: sobrevive a recriação do container
+  JOB_DB_PATH: /app/data/jobs.db
+  API_CACHE_PATH: /app/data/api_cache.db
+  # Com broker configurado, o upload vai para a fila do worker Celery
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
+
+x-app-volumes: &app-volumes
+  - ./input:/app/input
+  - ./output_cruzamento:/app/output_cruzamento
+  - app_data:/app/data
+
 services:
   app:
     build: .
@@ -6,21 +24,40 @@ services:
     env_file:
       - .env
     environment:
-      DB_HOST: db
-      # No Docker, a app usa o usuário criado pelo entrypoint do MySQL
-      # (independente do DB_USER/DB_PASSWORD usados no modo local).
-      DB_USER: ${MYSQL_APP_USER:-app}
-      DB_PASSWORD: ${MYSQL_APP_PASSWORD:-app}
-      # Estado (jobs e cache) em volume nomeado: sobrevive a recriação do container
-      JOB_DB_PATH: /app/data/jobs.db
-      API_CACHE_PATH: /app/data/api_cache.db
-    volumes:
-      - ./input:/app/input
-      - ./output_cruzamento:/app/output_cruzamento
-      - app_data:/app/data
+      <<: *app-environment
+    volumes: *app-volumes
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: celery -A api.tasks worker --loglevel=INFO --concurrency=2
+    env_file:
+      - .env
+    environment:
+      <<: *app-environment
+    volumes: *app-volumes
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
 
   db:
@@ -47,3 +84,4 @@ services:
 volumes:
   mysql_data:
   app_data:
+  redis_data:

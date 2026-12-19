@@ -171,9 +171,31 @@ def criar_job(arquivo: str) -> str:
     return job_id
 
 
+def _carregar_job_do_disco(job_id: str) -> bool:
+    """
+    Carrega um único job do SQLite para o cache, sem a recuperação global.
+
+    Necessário para processos worker (Celery): eles atualizam jobs criados pela
+    API sem marcar como 'error' jobs que ainda estão em execução em outro processo.
+    """
+    conn = _conectar()
+    try:
+        _garantir_schema(conn)
+        linha = conn.execute(
+            "SELECT dados, criado_em, atualizado_em FROM jobs WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not linha:
+        return False
+    _cache[job_id] = _row_para_job(*linha)
+    return True
+
+
 def atualizar_job(job_id: str, **kwargs):
     with _lock:
-        if job_id not in _cache:
+        if job_id not in _cache and not _carregar_job_do_disco(job_id):
             return
         dados = _cache[job_id].model_dump()
         dados.update(kwargs)

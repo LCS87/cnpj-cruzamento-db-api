@@ -53,6 +53,24 @@ def test_jobs_sobrevivem_a_restart(tmp_path, monkeypatch):
     assert "reinicializacao" in jobs.obter_job(id2).mensagem.lower()
 
 
+def test_atualizar_job_carrega_do_disco_sem_recuperacao_global(tmp_path, monkeypatch):
+    """Worker (outro processo) atualiza um job fora do seu cache sem derrubar os demais."""
+    monkeypatch.setattr(jobs, "_DB_PATH", str(tmp_path / "jobs.db"))
+    _reset_cache()
+
+    job_id = jobs.criar_job("worker.csv")
+    ativo_id = jobs.criar_job("ativo.csv")
+    jobs.atualizar_job(ativo_id, status=JobStatus.processing)
+
+    _reset_cache()  # cache vazio: simula o processo do worker Celery
+    jobs.atualizar_job(job_id, status=JobStatus.processing, processados=1)
+    assert jobs._cache[job_id].status == JobStatus.processing
+
+    # O job em execução no outro processo não é marcado como error.
+    assert jobs._carregar_job_do_disco(ativo_id)
+    assert jobs._cache[ativo_id].status == JobStatus.processing
+
+
 def test_listagem_retorna_todos_e_respeita_limite(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "_DB_PATH", str(tmp_path / "jobs.db"))
     _reset_cache()

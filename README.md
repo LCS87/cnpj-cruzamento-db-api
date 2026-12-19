@@ -23,6 +23,7 @@ api/                  ← API REST (FastAPI)
     cnpj.py           ← GET /v1/cnpj/{cnpj}
     cruzamento.py     ← POST/GET /v1/cruzamento/...
     metrics.py        ← GET /metrics (Prometheus)
+    tasks.py          ← tarefas Celery (worker de jobs)
   web/
     ui.py             ← GET / (serve o painel)
     index.html        ← interface web (HTML/CSS/JS puro)
@@ -261,6 +262,19 @@ python -m pytest -v tests/test_security.py   # módulo específico
   blocos de 500 CNPJs (antes: 1 round-trip por linha), com cache por conexão e
   fallback automático para consultas individuais se o lote falhar.
 
+### Fila de jobs (Celery + Redis)
+
+Com `CELERY_BROKER_URL` definido (o `docker-compose.yml` usa `redis://redis:6379/0`),
+o upload vira uma tarefa enfileirada e processada por um worker
+(`celery -A api.tasks worker`), em vez de `BackgroundTasks`:
+
+- jobs sobrevivem a reinícios da API (o estado fica no SQLite);
+- é possível rodar vários workers em paralelo (`--concurrency`);
+- `task_acks_late` + `worker_prefetch_multiplier=1` evitam perda/duplicação de jobs longos.
+
+Sem broker configurado, o processamento continua em `BackgroundTasks`
+(single-process) — útil em desenvolvimento e testes.
+
 Configuração em `pytest.ini` + `tests/conftest.py` (variáveis de ambiente de teste
 isoladas em `.pytest_tmp/`; fixture `cnpjs_validos` gera 200 CNPJs sintéticos com
 DVs válidos usando implementação independente do algoritmo).
@@ -344,6 +358,7 @@ A imagem roda com usuário não-root (`appuser`, uid 1000), e o `docker-compose.
 - expõe o MySQL apenas em `127.0.0.1:3306` (nunca na rede externa);
 - usa um usuário MySQL não-root para a aplicação (`MYSQL_APP_USER`/`MYSQL_APP_PASSWORD`), com a senha root separada (`MYSQL_ROOT_PASSWORD`);
 - persiste `jobs.db` e `api_cache.db` no volume nomeado `app_data` (não se perdem ao recriar o container);
+- sobe também `redis` (broker) e `worker` (Celery) para processar os jobs em fila;
 - usa `.dockerignore` para não copiar `.env`, `.git`, `input/`, `output_cruzamento/` e artefatos locais para a imagem.
 
 > Atenção: `docker compose down -v` apaga os volumes do banco e do estado da aplicação. Faça backup antes.

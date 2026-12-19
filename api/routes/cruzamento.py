@@ -136,7 +136,13 @@ async def upload_arquivo(background_tasks: BackgroundTasks, file: UploadFile = F
         raise HTTPException(status_code=422, detail="Arquivo vazio.")
 
     job_id = criar_job(nome_seguro)
-    background_tasks.add_task(_executar_job, job_id, caminho)
+    # Import tardio: api.tasks importa este módulo (evita ciclo de import).
+    from api.tasks import celery_disponivel, executar_job_task
+
+    if celery_disponivel():
+        executar_job_task.delay(job_id, caminho)
+    else:
+        background_tasks.add_task(_executar_job, job_id, caminho)
 
     logger.info(f"Job {job_id} criado para arquivo: {nome_seguro} ({_formatar_tamanho(recebido)})")
     return obter_job(job_id)

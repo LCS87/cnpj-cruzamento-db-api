@@ -127,7 +127,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Lockfile de dependências (`requirements.lock`)
 
 ### Fase 2 — Arquitetura & Escala (2–4 semanas)
-- [ ] Celery + Redis (jobs persistentes, workers, retries)
+- [x] Celery + Redis (fila de jobs, worker no compose, `task_acks_late`)
 - [x] httpx async com concorrência limitada (`API_CONCURRENCY`) + tenacity (backoff+jitter; 4xx sem retry) — Fase 2
 - [x] Batch de consultas MySQL (query `IN` única por arquivo + cache por conexão) — Fase 2
 - [ ] Connection pooling (SQLAlchemy)
