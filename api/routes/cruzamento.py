@@ -10,6 +10,7 @@ Proteções aplicadas (Fase 1 — Segurança):
 import os
 import sys
 import logging
+import uuid
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Depends
 from fastapi.responses import FileResponse
@@ -56,6 +57,7 @@ def _executar_job(job_id: str, caminho_arquivo: str):
     conn = get_db_connection(config['db_config'])
     if not conn:
         atualizar_job(job_id, status=JobStatus.error, mensagem="Banco de dados indisponível.")
+        _remover_arquivo(caminho_arquivo)
         return
 
     try:
@@ -66,11 +68,14 @@ def _executar_job(job_id: str, caminho_arquivo: str):
         return
     finally:
         conn.close()
+        # O upload é uma cópia transitória com nome único; o resultado fica em output/.
+        _remover_arquivo(caminho_arquivo)
 
     if 'erro' in stats:
         atualizar_job(job_id, status=JobStatus.error, mensagem=stats['erro'])
         return
 
+    saida = stats.get('saida')
     atualizar_job(
         job_id,
         status=JobStatus.done,
@@ -79,8 +84,16 @@ def _executar_job(job_id: str, caminho_arquivo: str):
         divergente=stats.get('divergente_status'),
         erros=stats.get('erro_consulta'),
         tempo_segundos=stats.get('tempo_segundos'),
+        arquivo_saida=os.path.basename(saida) if saida else None,
         download_url=f"/v1/cruzamento/{job_id}/download",
     )
+
+
+def _remover_arquivo(caminho: str):
+    try:
+        os.remove(caminho)
+    except OSError:
+        pass
 
 
 @router.post("/cruzamento/upload", response_model=JobResponse, status_code=202)
@@ -92,11 +105,14 @@ async def upload_arquivo(background_tasks: BackgroundTasks, file: UploadFile = F
     limitado por `MAX_UPLOAD_SIZE_MB` (padrão 25 MB).
     """
     nome_seguro = security.sanitize_filename(file.filename or "arquivo.csv")
+    # Nome único no disco: dois uploads do mesmo arquivo não se sobrescrevem
+    # (nem durante o processamento). O nome original fica no job para exibição.
+    nome_armazenado = f"{uuid.uuid4().hex[:8]}_{nome_seguro}"
 
     pasta_entrada = SYSTEM_CONFIG['input_folder']
     os.makedirs(pasta_entrada, exist_ok=True)
     caminho = security.validar_caminho_dentro_da_pasta(
-        os.path.join(pasta_entrada, nome_seguro), pasta_entrada
+        os.path.join(pasta_entrada, nome_armazenado), pasta_entrada
     )
 
     # Leitura em chunks com limite rígido de tamanho
@@ -161,9 +177,11 @@ def download_resultado(job_id: str):
         raise HTTPException(status_code=409, detail=f"Job ainda não concluído. Status: {job.status}")
 
     pasta_saida = SYSTEM_CONFIG['output_folder']
-    nome_base = os.path.splitext(job.arquivo)[0]
+    # Cada job aponta para o seu próprio resultado; o fallback mantém
+    # compatibilidade com jobs antigos (sem arquivo_saida persistido).
+    nome_saida = job.arquivo_saida or f"{os.path.splitext(job.arquivo or '')[0]}_CRUZAMENTO.csv"
     caminho_saida = security.validar_caminho_dentro_da_pasta(
-        os.path.join(pasta_saida, f"{nome_base}_CRUZAMENTO.csv"), pasta_saida
+        os.path.join(pasta_saida, nome_saida), pasta_saida
     )
 
     if not os.path.exists(caminho_saida):

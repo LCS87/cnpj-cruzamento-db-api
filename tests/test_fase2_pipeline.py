@@ -215,3 +215,55 @@ class TestDedupLoteDB:
                                          situacao_map, motivo_map)
             assert s == "ATIVA"
         assert consultas["n"] == 1, f"esperava 1 query em lote, houve {consultas['n']}"
+
+    def test_lote_grande_e_dividido_em_blocos_de_500(self):
+        from cnpj_cruzamento.db import preparar_lote, consultar_situacao_db
+
+        consultas = {"n": 0}
+
+        class FakeCursor:
+            def execute(self, q, params=None):
+                consultas["n"] += 1
+                trip = [params[i:i+3] for i in range(0, len(params), 3)]
+                self.rows = [(b, o, d, "2", "00") for b, o, d in trip]
+            def fetchall(self): return self.rows
+            def fetchone(self): return self.rows[0] if self.rows else None
+            def close(self): pass
+
+        class FakeConn:
+            def cursor(self): return FakeCursor()
+
+        conn = FakeConn()
+        cnpjs = [f"{i:014d}" for i in range(1000, 2200)]  # 1200 CNPJs
+        preparar_lote(conn, cnpjs)
+        consultar_situacao_db(conn, cnpjs[0], "tabela", "sit", "mot",
+                              {"2": "ATIVA"}, {"00": "SEM MOTIVO"})
+        assert consultas["n"] == 3, f"esperava 3 blocos de 500, houve {consultas['n']}"
+
+    def test_falha_do_lote_e_tentada_uma_unica_vez(self):
+        from mysql.connector import Error
+        from cnpj_cruzamento.db import preparar_lote, consultar_situacao_db
+
+        contagem = {"lotes": 0, "individuais": 0}
+
+        class FailCursor:
+            def execute(self, q, params=None):
+                if "IN (" in q:
+                    contagem["lotes"] += 1
+                else:
+                    contagem["individuais"] += 1
+                raise Error("falha simulada")
+            def fetchall(self): return []
+            def fetchone(self): return None
+            def close(self): pass
+
+        class FailConn:
+            def cursor(self): return FailCursor()
+
+        conn = FailConn()
+        cnpjs = [f"{i:014d}" for i in range(1000, 1010)]
+        preparar_lote(conn, cnpjs)
+        for c in cnpjs:
+            consultar_situacao_db(conn, c, "tabela", "sit", "mot",
+                                  {"2": "ATIVA"}, {"00": "SEM MOTIVO"})
+        assert contagem["lotes"] == 1, "o lote inteiro não deve ser repetido a cada linha"

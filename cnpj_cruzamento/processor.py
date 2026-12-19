@@ -13,10 +13,14 @@ import csv
 import logging
 import time
 import os
+import sys
 from typing import Callable, Optional
 
 import httpx
 import pandas as pd
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from utils import formatar_cnpj, validar_cnpj  # noqa: E402
 
 from .db import consultar_situacao_db, preparar_lote
 from .api import consultar_cnpj_api_async
@@ -42,8 +46,11 @@ def _ler_arquivo(caminho: str) -> pd.DataFrame | None:
                 except Exception:
                     continue
             raise ValueError("Não foi possível ler o CSV com os separadores testados.")
-        elif ext in ('.xlsx', '.xls'):
+        elif ext == '.xlsx':
             return pd.read_excel(caminho, dtype=str, engine='openpyxl')
+        elif ext == '.xls':
+            # .xls (BIFF) não é suportado pelo openpyxl — usa o xlrd.
+            return pd.read_excel(caminho, dtype=str, engine='xlrd')
         else:
             logger.warning(f"Extensão '{ext}' não suportada: {caminho}")
             return None
@@ -66,11 +73,9 @@ def _identificar_coluna_cnpj(df: pd.DataFrame, aliases: list) -> str | None:
 
 
 def _formatar_cnpj(valor) -> str | None:
-    """Limpa e formata o CNPJ para 14 dígitos."""
-    if pd.isna(valor):
-        return None
-    limpo = re.sub(r'\D', '', str(valor))
-    return limpo.zfill(14) if len(limpo) == 14 else None
+    """Limpa o CNPJ e valida os dígitos verificadores (módulo 11)."""
+    limpo = formatar_cnpj(valor)
+    return limpo if limpo and validar_cnpj(limpo) else None
 
 
 def processar_arquivo(

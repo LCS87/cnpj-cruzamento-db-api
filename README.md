@@ -17,7 +17,7 @@ api/                  ← API REST (FastAPI)
   main.py
   models.py
   jobs.py             ← persistência de jobs em SQLite + métricas
-  keygen.py           ← gera hashes de API keys (bcrypt/sha256)
+  keygen.py           ← gera novas API keys (formato cnpj_...)
   routes/
     health.py         ← GET /v1/health
     cnpj.py           ← GET /v1/cnpj/{cnpj}
@@ -70,6 +70,11 @@ LOG_LEVEL=INFO
 
 > O token da API Invertexto é obtido em https://invertexto.com. Se não configurado, as consultas à API são desabilitadas automaticamente.
 
+**Precedência de configuração:** variáveis de ambiente (`.env`) > `config.yaml` > defaults do código.
+O `config.yaml` define tabela/colunas, mapeamentos e parâmetros de API/processamento; o `.env` sempre vence
+quando a mesma opção existe nos dois (`TIMEOUT_API`, `MAX_RETRIES`, `DELAY_BETWEEN_RETRIES`, pastas etc.).
+A lista completa de variáveis está em `.env.example`.
+
 ---
 
 ## Instalação local
@@ -84,7 +89,7 @@ pip install -r requirements.txt
 
 ## Uso — CLI
 
-Coloque arquivos `.csv` ou `.xlsx` na pasta `input/` e execute:
+Coloque arquivos `.csv`, `.xlsx` ou `.xls` na pasta `input/` e execute:
 
 ```bash
 python run.py
@@ -184,6 +189,10 @@ leitura em chunks com limite de tamanho (HTTP 413), validação de extensão
 de dígitos verificadores do CNPJ (módulo 11), redação de segredos em logs e
 headers de segurança (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
 
+Cada upload é gravado com um nome único em `input/` (dois envios do mesmo arquivo
+não se sobrescrevem) e o download é resolvido pelo job (`arquivo_saida`), não pelo
+nome do arquivo enviado.
+
 ### Exemplo — consulta unitária
 
 ```bash
@@ -241,9 +250,9 @@ python -m pytest -v tests/test_security.py   # módulo específico
 - **Retries reais**: `max_retries` da configuração agora é aplicado via
   `tenacity` (backoff exponencial + jitter) para falhas de rede/5xx/429; erros
   4xx (token inválido, CNPJ não encontrado) não são repetidos nem cacheados.
-- **Batch no MySQL**: a situação cadastral é buscada em UMA query `IN (...)`
-  por arquivo (antes: 1 round-trip por linha), com cache por conexão e fallback
-  automático para consultas individuais se o lote falhar.
+- **Batch no MySQL**: a situação cadastral é buscada em queries `IN (...)` por
+  blocos de 500 CNPJs (antes: 1 round-trip por linha), com cache por conexão e
+  fallback automático para consultas individuais se o lote falhar.
 
 Configuração em `pytest.ini` + `tests/conftest.py` (variáveis de ambiente de teste
 isoladas em `.pytest_tmp/`; fixture `cnpjs_validos` gera 200 CNPJs sintéticos com

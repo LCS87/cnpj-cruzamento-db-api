@@ -5,13 +5,11 @@ Ponto de entrada CLI do sistema de cruzamento de CNPJs.
 import sys
 import argparse
 import logging
+import os
 from pathlib import Path
 
 # Adicionar src ao path para importar config.py
 sys.path.insert(0, str(Path(__file__).parent / 'src'))
-
-from src.utils import setup_logging
-from cnpj_cruzamento import processar_todos_arquivos_cruzamento
 
 
 def main():
@@ -35,16 +33,18 @@ Exemplos:
 
     args = parser.parse_args()
 
-    log_level = 'DEBUG' if args.verbose else 'INFO'
-    setup_logging(log_level=log_level)
-
-    # Sobrescrever pastas via ENV se passadas por argumento
+    # Sobrescrever pastas via ENV ANTES de importar o pacote/config: config.py
+    # lê as variáveis no momento do import, então imports tardios são essenciais.
     if args.input_dir:
-        import os
         os.environ['INPUT_FOLDER'] = args.input_dir
     if args.output_dir:
-        import os
         os.environ['OUTPUT_FOLDER'] = args.output_dir
+
+    from src.utils import setup_logging
+    from cnpj_cruzamento import processar_todos_arquivos_cruzamento
+
+    log_level = 'DEBUG' if args.verbose else 'INFO'
+    setup_logging(log_level=log_level)
 
     logger = logging.getLogger(__name__)
     logger.info("Sistema de Cruzamento de CNPJs iniciado.")

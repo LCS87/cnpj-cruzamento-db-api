@@ -71,24 +71,30 @@ def formatar_cnpj(cnpj_valor):
     """Limpa e formata o CNPJ para 14 dígitos."""
     if pd.isna(cnpj_valor):
         return None
-    cnpj_str = str(cnpj_valor)
-    cnpj_limpo = re.sub(r'\D', '', cnpj_str)
-    return cnpj_limpo.zfill(14) if len(cnpj_limpo) == 14 else None
+    texto = str(cnpj_valor).strip()
+    # Valores numéricos vindos de Excel/CSV podem chegar como float ("...81.0")
+    if texto.endswith('.0'):
+        texto = texto[:-2]
+    cnpj_limpo = re.sub(r'\D', '', texto)
+    return cnpj_limpo if len(cnpj_limpo) == 14 else None
 
 def validar_cnpj(cnpj):
-    """Valida se um CNPJ tem formato válido"""
-    if not cnpj:
-        return False
-    
+    """Valida CNPJ de 14 dígitos incluindo os dígitos verificadores (módulo 11)."""
     cnpj_limpo = formatar_cnpj(cnpj)
-    if not cnpj_limpo or len(cnpj_limpo) != 14:
+    if not cnpj_limpo or cnpj_limpo == cnpj_limpo[0] * 14:
         return False
-    
-    # Verificar se não é uma sequência de números iguais
-    if cnpj_limpo == cnpj_limpo[0] * 14:
-        return False
-    
-    return True
+
+    def _digito_verificador(base):
+        peso, soma = 2, 0
+        for d in reversed(base):
+            soma += int(d) * peso
+            peso = 2 if peso == 9 else peso + 1
+        resto = soma % 11
+        return 0 if resto < 2 else 11 - resto
+
+    dv1 = _digito_verificador(cnpj_limpo[:12])
+    dv2 = _digito_verificador(f"{cnpj_limpo[:12]}{dv1}")
+    return int(cnpj_limpo[12]) == dv1 and int(cnpj_limpo[13]) == dv2
 
 def formatar_tempo(segundos):
     """Formata segundos para string legível."""

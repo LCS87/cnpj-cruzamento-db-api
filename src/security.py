@@ -13,6 +13,11 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request
 
+try:  # importado como `security` (src no sys.path)
+    from utils import validar_cnpj as validar_cnpj_oficial
+except ImportError:  # importado como `src.security`
+    from .utils import validar_cnpj as validar_cnpj_oficial
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -47,6 +52,10 @@ EXEMPLO_HASH = _hash_chave("exemplo-de-chave-nao-use-em-producao")
 class RateLimiter:
     """Limitador de requisições por cliente (janela deslizante, em memória)."""
 
+    # Só varre o dicionário quando ele cresce o suficiente; evita custo O(n)
+    # a cada requisição.
+    _LIMIAR_PODA = 1000
+
     def __init__(self, max_por_minuto: int):
         self.max = max_por_minuto
         self.janelas: dict[str, deque] = defaultdict(deque)
@@ -62,7 +71,15 @@ class RateLimiter:
         if len(janela) >= self.max:
             return False
         janela.append(agora)
+        self._podar(agora)
         return True
+
+    def _podar(self, agora: float):
+        """Remove identificadores sem atividade na última janela (memória limitada)."""
+        if len(self.janelas) < self._LIMIAR_PODA:
+            return
+        for chave in [k for k, v in self.janelas.items() if not v or agora - v[-1] > 60.0]:
+            del self.janelas[chave]
 
 
 _limiter_holder = {"instancia": RateLimiter(RATE_LIMIT_PER_MIN)}
@@ -172,30 +189,8 @@ class RedacaoSegredosFilter(logging.Filter):
 # ---------------------------------------------------------------------------
 # Validação oficial de CNPJ (dígitos verificadores — módulo 11)
 # ---------------------------------------------------------------------------
-def validar_cnpj_oficial(cnpj: str) -> bool:
-    """Valida CNPJ de 14 dígitos incluindo os dois dígitos verificadores (módulo 11)."""
-    try:
-        digits = re.sub(r"\D", "", cnpj or "")
-        if len(digits) != 14 or digits == digits[0] * 14:
-            return False
-    except Exception:
-        return False
-
-    def _digito_verificador(base: str) -> int:
-        # Algoritmo oficial da Receita Federal (módulo 11): pesos cíclicos
-        # 2..9 aplicados da direita para a esquerda sobre a base.
-        peso, soma = 2, 0
-        for d in reversed(base):
-            soma += int(d) * peso
-            peso = 2 if peso == 9 else peso + 1
-        resto = soma % 11
-        return 0 if resto < 2 else 11 - resto
-
-    dv1 = _digito_verificador(digits[:12])
-    # A segunda passada usa APENAS os 13 primeiros dígitos (base + dv1) como
-    # entrada do cálculo — o 14º dígito é o resultado comparado, não um peso.
-    dv2 = _digito_verificador(f"{digits[:12]}{dv1}")
-    return int(digits[12]) == dv1 and int(digits[13]) == dv2
+# `validar_cnpj_oficial` é reexportada de utils.validar_cnpj (implementação
+# única do algoritmo, compartilhada com o pipeline de processamento).
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +206,10 @@ def checar_configuracao_segura(db_password: str, api_token: str) -> list[str]:
         problemas.append("DB_PASSWORD usa valor padrão ou está vazio.")
     if api_token in _DEFAULT_INSECURE_VALUES:
         problemas.append("API_TOKEN usa valor padrão de exemplo.")
+    if any(chave in _DEFAULT_INSECURE_VALUES for chave in API_KEYS_RAW):
+        problemas.append(
+            "API_KEYS contém valor padrão de exemplo. Gere chaves com 'python -m api.keygen'."
+        )
     if AUTH_REQUIRED and not API_KEYS_RAW:
         problemas.append("AUTH_REQUIRED=true mas nenhuma API_KEYS foi configurada — todos os acessos serão recusados.")
     return problemas

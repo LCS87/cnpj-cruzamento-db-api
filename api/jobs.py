@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 _DB_PATH = os.getenv("JOB_DB_PATH", os.path.join(os.path.dirname(os.path.dirname(__file__)), "jobs.db"))
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _cache: dict[str, JobResponse] = {}
 _inicializado = False
 
@@ -83,22 +83,28 @@ def _persistir(job: JobResponse):
     from datetime import datetime, timezone
     agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
     payload = job.model_dump(exclude={"criado_em", "atualizado_em"})
-    with _lock, _conectar() as conn:
-        _garantir_schema(conn)
-        conn.execute(
-            """
-            INSERT INTO jobs (job_id, arquivo, status, dados, criado_em, atualizado_em)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(job_id) DO UPDATE SET
-                arquivo = excluded.arquivo,
-                status = excluded.status,
-                dados = excluded.dados,
-                atualizado_em = excluded.atualizado_em
-            """,
-            (job.job_id, job.arquivo, job.status.value, json.dumps(payload),
-             job.criado_em or agora, agora),
-        )
-        conn.commit()
+    with _lock:
+        # sqlite3.Connection como context manager NÃO fecha a conexão:
+        # fechamos explicitamente para não vazar file handles.
+        conn = _conectar()
+        try:
+            _garantir_schema(conn)
+            conn.execute(
+                """
+                INSERT INTO jobs (job_id, arquivo, status, dados, criado_em, atualizado_em)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    arquivo = excluded.arquivo,
+                    status = excluded.status,
+                    dados = excluded.dados,
+                    atualizado_em = excluded.atualizado_em
+                """,
+                (job.job_id, job.arquivo, job.status.value, json.dumps(payload),
+                 job.criado_em or agora, agora),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def carregar_jobs_pendentes():
@@ -110,16 +116,18 @@ def carregar_jobs_pendentes():
     global _inicializado
     with _lock:
         _cache.clear()
+        conn = _conectar()
         try:
-            with _conectar() as conn:
-                _garantir_schema(conn)
-                rows = conn.execute(
-                    "SELECT dados, criado_em, atualizado_em FROM jobs ORDER BY criado_em DESC LIMIT 500"
-                ).fetchall()
+            _garantir_schema(conn)
+            rows = conn.execute(
+                "SELECT dados, criado_em, atualizado_em FROM jobs ORDER BY criado_em DESC LIMIT 500"
+            ).fetchall()
         except sqlite3.Error as e:
             logger.error(f"Falha ao carregar jobs persistidos: {e}")
             _inicializado = True
             return 0
+        finally:
+            conn.close()
 
         recuperados = 0
         for dados_json, criado_em, atualizado_em in rows:
@@ -132,12 +140,14 @@ def carregar_jobs_pendentes():
                 })
                 payload = job.model_dump(exclude={"criado_em", "atualizado_em"})
                 conn2 = _conectar()
-                conn2.execute(
-                    "UPDATE jobs SET status=?, dados=?, atualizado_em=? WHERE job_id=?",
-                    (job.status.value, json.dumps(payload), atualizado_em, job.job_id),
-                )
-                conn2.commit()
-                conn2.close()
+                try:
+                    conn2.execute(
+                        "UPDATE jobs SET status=?, dados=?, atualizado_em=? WHERE job_id=?",
+                        (job.status.value, json.dumps(payload), atualizado_em, job.job_id),
+                    )
+                    conn2.commit()
+                finally:
+                    conn2.close()
                 recuperados += 1
             _cache[job.job_id] = job
         _inicializado = True
@@ -146,30 +156,42 @@ def carregar_jobs_pendentes():
         return recuperados
 
 
-def criar_job(arquivo: str) -> str:
+def _garantir_inicializado():
+    """Carrega os jobs persistidos uma única vez (thread-safe)."""
     if not _inicializado:
-        carregar_jobs_pendentes()
+        with _lock:
+            if not _inicializado:
+                carregar_jobs_pendentes()
+
+
+def criar_job(arquivo: str) -> str:
+    _garantir_inicializado()
     job_id = str(uuid.uuid4())
     job = JobResponse(job_id=job_id, status=JobStatus.pending, arquivo=arquivo)
-    _persistir(job)
-    _cache[job_id] = job
+    with _lock:
+        _cache[job_id] = job
+        try:
+            _persistir(job)
+        except Exception as e:  # persistência não deve derrubar a requisição
+            logger.warning(f"Falha ao persistir job {job_id}: {e}")
     return job_id
 
 
 def atualizar_job(job_id: str, **kwargs):
-    if job_id not in _cache:
-        return
-    dados = _cache[job_id].model_dump()
-    dados.update(kwargs)
-    job = JobResponse(**dados)
-    _cache[job_id] = job
-    _atualizar_gauge_jobs()
-    if not _deve_persistir_agora(job):
-        return
-    try:
-        _persistir(job)
-    except Exception as e:  # persistência não deve derrubar o processamento
-        logger.warning(f"Falha ao persistir job {job_id}: {e}")
+    with _lock:
+        if job_id not in _cache:
+            return
+        dados = _cache[job_id].model_dump()
+        dados.update(kwargs)
+        job = JobResponse(**dados)
+        _cache[job_id] = job
+        _atualizar_gauge_jobs()
+        if not _deve_persistir_agora(job):
+            return
+        try:
+            _persistir(job)
+        except Exception as e:  # persistência não deve derrubar o processamento
+            logger.warning(f"Falha ao persistir job {job_id}: {e}")
 
 
 def _atualizar_gauge_jobs():
@@ -183,12 +205,12 @@ def _atualizar_gauge_jobs():
 
 
 def obter_job(job_id: str) -> Optional[JobResponse]:
-    if not _inicializado:
-        carregar_jobs_pendentes()
-    return _cache.get(job_id)
+    _garantir_inicializado()
+    with _lock:
+        return _cache.get(job_id)
 
 
 def listar_jobs(limite: int = 50) -> list[JobResponse]:
-    if not _inicializado:
-        carregar_jobs_pendentes()
-    return sorted(_cache.values(), key=lambda j: j.atualizado_em or "", reverse=True)[:limite]
+    _garantir_inicializado()
+    with _lock:
+        return sorted(_cache.values(), key=lambda j: j.atualizado_em or "", reverse=True)[:limite]

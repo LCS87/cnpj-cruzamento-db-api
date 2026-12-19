@@ -6,7 +6,7 @@ observabilidade do consumo de créditos.
 """
 import sys
 import os
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
 from config import DB_CONFIG, API_CONFIG
@@ -36,7 +36,7 @@ def health_check():
     )
 
 
-@router.get("/cache/stats")
+@router.get("/cache/stats", dependencies=[Depends(security.verificar_api_key)])
 def cache_stats():
-    """Estatísticas do cache de consultas à API externa (público, sem segredos)."""
+    """Estatísticas do cache de consultas à API externa (sem segredos)."""
     return api_cache.estatisticas()

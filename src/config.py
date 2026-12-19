@@ -29,7 +29,8 @@ API_CONFIG = {
     'token': os.getenv('API_TOKEN', ''),
     'base_url': os.getenv('API_BASE_URL', 'https://api.invertexto.com/v1/cnpj/'),
     'timeout': int(os.getenv('TIMEOUT_API', 30)),
-    'max_retries': int(os.getenv('MAX_RETRIES', 3))
+    'max_retries': int(os.getenv('MAX_RETRIES', 3)),
+    'delay_between_retries': float(os.getenv('DELAY_BETWEEN_RETRIES', 1)),
 }
 
 # Configurações do Sistema
@@ -61,13 +62,43 @@ def load_yaml_config():
 # Carregar configurações
 YAML_CONFIG = load_yaml_config()
 
+# API: precedência env > config.yaml > default. O ambiente já foi lido em
+# API_CONFIG; o YAML só preenche o que não veio de variáveis de ambiente.
+_api_yaml = (YAML_CONFIG.get('api') or {}) if YAML_CONFIG else {}
+if not os.getenv('TIMEOUT_API') and _api_yaml.get('timeout') is not None:
+    API_CONFIG['timeout'] = int(_api_yaml['timeout'])
+if not os.getenv('MAX_RETRIES') and _api_yaml.get('max_retries') is not None:
+    API_CONFIG['max_retries'] = int(_api_yaml['max_retries'])
+if not os.getenv('DELAY_BETWEEN_RETRIES') and _api_yaml.get('delay_between_retries') is not None:
+    API_CONFIG['delay_between_retries'] = float(_api_yaml['delay_between_retries'])
+
+# Mapeamentos padrão (mantidos quando o YAML não traz a seção `mappings`)
+SITUACAO_MAP = {
+    '1': 'NULA', '2': 'ATIVA', '3': 'SUSPENSA', '4': 'INAPTA', '8': 'BAIXADA'
+}
+
+MOTIVO_MAP = {
+    '00': "SEM MOTIVO", '01': "EXTINCAO POR ENCERRAMENTO LIQUIDACAO VOLUNTARIA",
+    '02': "EXTINCAO POR ENCERRAMENTO FORCADA",
+    '03': "EXTINCAO PELO ENCERRAMENTO DA LIQUIDACAO JUDICIAL",
+    '04': "EXTINCAO POR INCORPORACAO",
+    '05': "EXTINCAO POR FUSAO",
+    '06': "EXTINCAO POR CISÃO",
+    '07': "ENCERRAMENTO POR ENCERRAMENTO DE CUMPRIMENTO DE SENTENÇA JUDICIAL",
+    '08': "EXTINCAO PELA CANCELAMENTO",
+    '09': "OMISSA DE CONTRIBUICAO",
+    '10': "BAIXA INICIADA EM PROCESSO ADMINISTRATIVO",
+    '11': "BAIXA INICIADA POR DETERMINACAO DO RESPONSAVEL",
+    '12': "BAIXA INICIADA POR SOLICITACAO DO EMPRESARIO"
+}
+
 # Atualizar configurações com YAML se disponível
 if YAML_CONFIG:
     # Atualizar mapeamentos
-    if 'mappings' in YAML_CONFIG:
-        SITUACAO_MAP = YAML_CONFIG['mappings'].get('situacao', {})
-        MOTIVO_MAP = YAML_CONFIG['mappings'].get('motivo', {})
-    
+    _mappings_yaml = YAML_CONFIG.get('mappings') or {}
+    SITUACAO_MAP = _mappings_yaml.get('situacao') or SITUACAO_MAP
+    MOTIVO_MAP = _mappings_yaml.get('motivo') or MOTIVO_MAP
+
     # Atualizar configurações de processamento
     if 'processing' in YAML_CONFIG:
         SYSTEM_CONFIG.update({
@@ -75,30 +106,10 @@ if YAML_CONFIG:
             'show_progress_every': YAML_CONFIG['processing'].get('show_progress_every', 10),
             'update_interval': YAML_CONFIG['processing'].get('update_interval_seconds', 2)
         })
-    
+
     # Atualizar configurações de colunas
     if 'columns' in YAML_CONFIG:
         PROCESSING_CONFIG['cnpj_aliases'] = YAML_CONFIG['columns'].get('cnpj_aliases', PROCESSING_CONFIG['cnpj_aliases'])
-else:
-    # Mapeamentos padrão
-    SITUACAO_MAP = {
-        '1': 'NULA', '2': 'ATIVA', '3': 'SUSPENSA', '4': 'INAPTA', '8': 'BAIXADA'
-    }
-    
-    MOTIVO_MAP = {
-        '00': "SEM MOTIVO", '01': "EXTINCAO POR ENCERRAMENTO LIQUIDACAO VOLUNTARIA",
-        '02': "EXTINCAO POR ENCERRAMENTO FORCADA",
-        '03': "EXTINCAO PELO ENCERRAMENTO DA LIQUIDACAO JUDICIAL",
-        '04': "EXTINCAO POR INCORPORACAO",
-        '05': "EXTINCAO POR FUSAO",
-        '06': "EXTINCAO POR CISÃO",
-        '07': "ENCERRAMENTO POR ENCERRAMENTO DE CUMPRIMENTO DE SENTENÇA JUDICIAL",
-        '08': "EXTINCAO PELA CANCELAMENTO",
-        '09': "OMISSA DE CONTRIBUICAO",
-        '10': "BAIXA INICIADA EM PROCESSO ADMINISTRATIVO",
-        '11': "BAIXA INICIADA POR DETERMINACAO DO RESPONSAVEL",
-        '12': "BAIXA INICIADA POR SOLICITACAO DO EMPRESARIO"
-    }
 
 # Configurações de colunas
 COLUMN_CONFIG = {

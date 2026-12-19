@@ -106,7 +106,9 @@ def test_upload_com_traversal_salva_apenas_na_pasta_input(client, monkeypatch):
     destino = chamado["caminho"]
     pasta_input = os.path.realpath(os.environ["INPUT_FOLDER"])
     assert os.path.dirname(destino) == pasta_input, f"arquivo salvo fora de input/: {destino}"
-    assert os.path.basename(destino) == "passwd.csv"
+    # O nome no disco recebe um prefixo único (evita colisão entre uploads),
+    # mas o nome original precisa ser preservado no final.
+    assert os.path.basename(destino).endswith("passwd.csv")
     assert not os.path.exists("/etc/passwd.csv")
 
 
@@ -120,6 +122,27 @@ def test_upload_ok_retorna_job(client, monkeypatch):
     corpo = r.json()
     assert corpo["status"] == "pending"
     assert corpo["arquivo"] == "clientes.csv"
+
+
+def test_uploads_do_mesmo_nome_nao_se_sobrescrevem(client, monkeypatch):
+    """Dois uploads do mesmo arquivo devem gerar caminhos distintos no disco."""
+    caminhos = []
+    monkeypatch.setattr(rotas_cruzamento, "_executar_job",
+                        lambda jid, caminho: caminhos.append(caminho))
+    for _ in range(2):
+        r = client.post(
+            "/v1/cruzamento/upload", headers=CHAVE,
+            files={"file": ("mesmo.csv", io.BytesIO(CSV_VALIDO), "text/csv")},
+        )
+        assert r.status_code == 202
+        assert r.json()["arquivo"] == "mesmo.csv"  # nome original preservado no job
+    assert len(set(caminhos)) == 2
+    assert all(os.path.exists(c) for c in caminhos)
+
+
+def test_cache_stats_exige_api_key(client):
+    assert client.get("/v1/cache/stats").status_code == 401
+    assert client.get("/v1/cache/stats", headers=CHAVE).status_code == 200
 
 
 # ---------------------------------------------------------------------------

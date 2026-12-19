@@ -36,6 +36,7 @@ class JobResponse(BaseModel):
     erros: Optional[int] = None
     tempo_segundos: Optional[float] = None
     download_url: Optional[str] = None
+    arquivo_saida: Optional[str] = None
     mensagem: Optional[str] = None
     criado_em: Optional[str] = None
     atualizado_em: Optional[str] = None

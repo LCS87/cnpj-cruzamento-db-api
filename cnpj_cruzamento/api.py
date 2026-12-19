@@ -79,6 +79,12 @@ def _resposta_de_erro(exc: Exception, col_config: dict) -> dict:
     return {col_erro: f"Erro Inesperado: {exc}"}
 
 
+def _mensagem_transitoria(exc: Exception) -> str:
+    """Mensagem padronizada de falha transitória (sem prefixo duplicado)."""
+    msg = str(exc)
+    return msg if msg.startswith("Erro") else f"Erro de Conexão: {msg}"
+
+
 def consultar_cnpj_api(cnpj_limpo: str, api_config: dict, col_config: dict) -> dict:
     """
     Consulta dados de um CNPJ na API Invertexto (versão síncrona — usada pelo
@@ -111,33 +117,32 @@ def consultar_cnpj_api(cnpj_limpo: str, api_config: dict, col_config: dict) -> d
         wait=wait_exponential_jitter(initial=delay_base, max=delay_base * 8),
         reraise=True,
     )
-    def _chamar():
+    def _chamar(cliente: httpx.Client):
         try:
-            with httpx.Client(timeout=timeout) as cliente:
-                resposta = cliente.get(url, headers=headers)
+            resposta = cliente.get(url, headers=headers)
         except httpx.TransportError as e:
             raise TransientAPIError(f"Erro de Conexão: {e}") from e
-        if resposta.status_code in (429,) or resposta.status_code >= 500:
+        if resposta.status_code == 429 or resposta.status_code >= 500:
             raise TransientAPIError(f"HTTP {resposta.status_code}")
-        if resposta.is_error:
-            return resposta  # erro permanente (4xx) — tratado fora sem retry
-        return resposta
+        return resposta  # 4xx permanente é tratado fora, sem retry
 
     try:
-        resposta = _chamar()
-        if resposta.is_error:
-            exc = httpx.HTTPStatusError("erro", request=resposta.request, response=resposta)
-            resultado = _resposta_de_erro(exc, col_config)
-            logger.warning(f"Erro HTTP ao consultar CNPJ {cnpj_limpo}: {resultado[col_erro]}")
-            obs.metrica_api("erro")
+        # Um único client (keep-alive) para todas as tentativas de retry.
+        with httpx.Client(timeout=timeout) as cliente:
+            resposta = _chamar(cliente)
+            if resposta.is_error:
+                exc = httpx.HTTPStatusError("erro", request=resposta.request, response=resposta)
+                resultado = _resposta_de_erro(exc, col_config)
+                logger.warning(f"Erro HTTP ao consultar CNPJ {cnpj_limpo}: {resultado[col_erro]}")
+                obs.metrica_api("erro")
+                return resultado
+            resultado = _tratar_resposta(resposta, col_config)
+            cache.gravar(cnpj_limpo, token, resultado)
+            obs.metrica_api("ok")
             return resultado
-        resultado = _tratar_resposta(resposta, col_config)
-        cache.gravar(cnpj_limpo, token, resultado)
-        obs.metrica_api("ok")
-        return resultado
     except TransientAPIError as e:
         logger.warning(f"Esgotados os retries para CNPJ {cnpj_limpo}: {e}")
-        return {col_erro: f"Erro de Conexão: {e}"}
+        return {col_erro: _mensagem_transitoria(e)}
     except Exception as e:
         logger.error(f"Erro inesperado ao consultar CNPJ {cnpj_limpo}: {e}")
         return _resposta_de_erro(e, col_config)
@@ -158,8 +163,6 @@ async def consultar_cnpj_api_async(
     de cache/retries da versão síncrona; nunca lança exceção — sempre
     retorna o dict normalizado (incluindo a coluna de erro).
     """
-    import asyncio
-
     token, base_url, timeout, max_retries, delay_base = _params(api_config)
     col_erro = col_config['output']['api_error']
 
@@ -178,38 +181,43 @@ async def consultar_cnpj_api_async(
     if dono_do_cliente:
         cliente = httpx.AsyncClient(timeout=timeout)
 
-    try:
-        for tentativa in range(max(1, max_retries)):
-            try:
-                if semaphore is not None:
-                    async with semaphore:
-                        resposta = await cliente.get(url, headers=headers)
-                else:
+    @retry(
+        retry=retry_if_exception_type(TransientAPIError),
+        stop=stop_after_attempt(max(1, max_retries)),
+        wait=wait_exponential_jitter(initial=delay_base, max=delay_base * 8),
+        reraise=True,
+    )
+    async def _chamar():
+        try:
+            if semaphore is not None:
+                async with semaphore:
                     resposta = await cliente.get(url, headers=headers)
+            else:
+                resposta = await cliente.get(url, headers=headers)
+        except httpx.TransportError as e:
+            raise TransientAPIError(f"Erro de Conexão: {e}") from e
+        if resposta.status_code == 429 or resposta.status_code >= 500:
+            raise TransientAPIError(f"HTTP {resposta.status_code}")
+        return resposta  # 4xx permanente é tratado fora, sem retry
 
-                if resposta.status_code == 429 or resposta.status_code >= 500:
-                    raise TransientAPIError(f"HTTP {resposta.status_code}")
-
-                if resposta.is_error:  # 4xx permanente → sem retry
-                    exc = httpx.HTTPStatusError("erro", request=resposta.request, response=resposta)
-                    resultado = _resposta_de_erro(exc, col_config)
-                    logger.warning(f"Erro HTTP ao consultar CNPJ {cnpj_limpo}: {resultado[col_erro]}")
-                    obs.metrica_api("erro")
-                    return resultado
-
-                resultado = _tratar_resposta(resposta, col_config)
-                cache.gravar(cnpj_limpo, token, resultado)
-                obs.metrica_api("ok")
-                return resultado
-            except (httpx.TransportError, TransientAPIError) as e:
-                if tentativa < max_retries - 1:
-                    espera = delay_base * (2 ** tentativa)
-                    await asyncio.sleep(espera)
-                    continue
-                logger.warning(f"Esgotados os retries para CNPJ {cnpj_limpo}: {e}")
-                msg = str(e) if isinstance(e, TransientAPIError) else f"Erro de Conexão: {e}"
-                return {col_erro: msg if msg.startswith("Erro") else f"Erro de Conexão: {msg}"}
-        return {col_erro: "Erro de Conexão: esgotadas as tentativas"}
+    try:
+        resposta = await _chamar()
+        if resposta.is_error:
+            exc = httpx.HTTPStatusError("erro", request=resposta.request, response=resposta)
+            resultado = _resposta_de_erro(exc, col_config)
+            logger.warning(f"Erro HTTP ao consultar CNPJ {cnpj_limpo}: {resultado[col_erro]}")
+            obs.metrica_api("erro")
+            return resultado
+        resultado = _tratar_resposta(resposta, col_config)
+        cache.gravar(cnpj_limpo, token, resultado)
+        obs.metrica_api("ok")
+        return resultado
+    except TransientAPIError as e:
+        logger.warning(f"Esgotados os retries para CNPJ {cnpj_limpo}: {e}")
+        return {col_erro: _mensagem_transitoria(e)}
+    except Exception as e:
+        logger.error(f"Erro inesperado ao consultar CNPJ {cnpj_limpo}: {e}")
+        return _resposta_de_erro(e, col_config)
     finally:
         if dono_do_cliente:
             await cliente.aclose()

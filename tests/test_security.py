@@ -257,3 +257,17 @@ def test_checar_configuracao_segura_detecta_padroes():
 
 def test_checar_configuracao_segura_passa_com_valores_fortes():
     assert security.checar_configuracao_segura("SenhaForte!2026", "token-real") == []
+
+
+def test_checar_configuracao_segura_detecta_api_key_padrao(monkeypatch):
+    monkeypatch.setattr(security, "API_KEYS_RAW", ["troque-esta-chave-api"])
+    problemas = security.checar_configuracao_segura("SenhaForte!2026", "token-real")
+    assert any("API_KEYS" in p for p in problemas)
+
+
+def test_formatar_cnpj_remove_sufixo_float_e_valida_dv():
+    import utils
+    # CNPJ lido de planilha pode vir como float: "...81.0"
+    assert utils.formatar_cnpj("11222333000181.0") == "11222333000181"
+    assert utils.validar_cnpj("11222333000181") is True
+    assert utils.validar_cnpj("11222333000182") is False

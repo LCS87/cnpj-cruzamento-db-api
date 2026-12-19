@@ -93,29 +93,44 @@ def _consultar_um(conn, cnpj_limpo: str, tabela: str,
         cursor.close()
 
 
+# Tamanho máximo de CNPJs por query em lote. Evita estourar o limite de
+# placeholders/max_allowed_packet do MySQL em arquivos grandes.
+_TAMANHO_LOTE_DB = 500
+
+
 def _coletar_lote_e_executar(conn, tabela: str, col_situacao: str,
                              col_motivo: str, cache: dict) -> int:
     """
-    Executa uma consulta em lote para os próximos CNPJs ainda não cacheados.
-    O lote é definido pelas linhas do DataFrame em ordem — como não temos a
-    lista completa aqui, usamos uma estratégia simples: consulta o próximo
-    conjunto via parâmetro implícito `_lote_pendente` quando fornecido pelo
-    processador; caso contrário, apenas registra o miss atual para resolver
-    individualmente depois.
+    Executa a consulta em lote para os CNPJs pendentes ainda não cacheados.
+
+    O lote é consumido de `conn._lote_pendente` (fornecido por `preparar_lote`)
+    em blocos de `_TAMANHO_LOTE_DB`, reduzindo as idas ao MySQL de N para
+    ceil(N/500). A lista pendente é sempre esvaziada, mesmo em caso de erro:
+    sem isso, cada linha tentaria de novo o lote inteiro (O(n²)).
     """
     pendentes = getattr(conn, '_lote_pendente', None)
     if not pendentes:
         return 0
     enderecados = [c for c in pendentes if c not in cache]
+    conn._lote_pendente = []  # consome a lista: nunca repete o lote inteiro
     if not enderecados:
-        conn._lote_pendente = []
         return 0
 
+    total = 0
+    for inicio in range(0, len(enderecados), _TAMANHO_LOTE_DB):
+        bloco = enderecados[inicio:inicio + _TAMANHO_LOTE_DB]
+        total += _consultar_bloco(conn, tabela, col_situacao, col_motivo, cache, bloco)
+    return total
+
+
+def _consultar_bloco(conn, tabela: str, col_situacao: str, col_motivo: str,
+                     cache: dict, bloco: list) -> int:
+    """Consulta um bloco de CNPJs em uma única query `IN (...)`."""
     cursor = conn.cursor()
     try:
-        marcadores = ",".join("(%s,%s,%s)" for _ in enderecados)
+        marcadores = ",".join("(%s,%s,%s)" for _ in bloco)
         params = []
-        for c in enderecados:
+        for c in bloco:
             params.extend(_split_cnpj(c))
         cursor.execute(
             f"SELECT cnpj_basico, cnpj_ordem, cnpj_dv, {col_situacao}, {col_motivo} "
@@ -128,12 +143,11 @@ def _coletar_lote_e_executar(conn, tabela: str, col_situacao: str,
             chave = f"{str(basico).zfill(8)}{str(ordem).zfill(4)}{str(dv).zfill(2)}"
             encontrados[chave] = (str(sit).strip() if sit is not None else '',
                                   str(mot).strip() if mot is not None else '')
-        for c in enderecados:
+        for c in bloco:
             cache[c] = encontrados.get(c)  # None ⇒ NÃO ENCONTRADO (cacheado também)
-        conn._lote_pendente = []
-        return len(enderecados)
+        return len(bloco)
     except Error as e:
-        logger.warning(f"Erro SQL na consulta em lote ({len(enderecados)} CNPJs): {e}. "
+        logger.warning(f"Erro SQL na consulta em lote ({len(bloco)} CNPJs): {e}. "
                        "Fallback para consultas individuais.")
         return 0
     finally:
