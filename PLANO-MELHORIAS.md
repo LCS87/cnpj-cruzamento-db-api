@@ -121,10 +121,10 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Fix path traversal/upload validation/tamanho máximo — `sanitize_filename` + `validar_caminho_dentro_da_pasta` + leitura em chunks com HTTP 413
 - [x] Redação de segredos em logs (`RedacaoSegredosFilter`) + token nunca exposto em respostas (health mostra apenas "configurado/ausente")
 - [x] `.dockerignore` + container não-root (uid 1000)
-- [ ] Usuário MySQL não-root (o compose ainda compartilha a senha root)
+- [x] Usuário MySQL não-root no compose (`MYSQL_APP_USER`; senha root separada)
 - [x] Validação de dígitos CNPJ (módulo 11 oficial) + try/except no worker de job (jobs não ficam presos em "processing")
 - [x] Deduplicação de CNPJs + cache em SQLite (`cnpj_cruzamento/cache.py`, TTL configurável, isolamento por hash de token) — Fase 2
-- [ ] Lockfile de dependências
+- [x] Lockfile de dependências (`requirements.lock`)
 
 ### Fase 2 — Arquitetura & Escala (2–4 semanas)
 - [ ] Celery + Redis (jobs persistentes, workers, retries)
@@ -133,7 +133,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [ ] Connection pooling (SQLAlchemy)
 - [ ] Migrações (Alembic) + tabela de histórico de jobs
 - [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (93 casos: segurança, persistência, endpoints, interface web); [x] ruff/mypy/pre-commit
-- [x] CI GitHub Actions (ruff + mypy + pytest + build da imagem); [ ] Trivy/scan de imagem
+- [x] CI GitHub Actions (ruff + mypy + pytest + build da imagem + Trivy)
 
 ### Fase 3 — Observabilidade & Interface (4–6 semanas)
 - [x] `/metrics` Prometheus protegido por API key (`api/routes/metrics.py`) + middleware de latência/contadores com labels normalizados — Fase 3

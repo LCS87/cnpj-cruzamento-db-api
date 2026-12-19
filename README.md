@@ -40,7 +40,8 @@ pyproject.toml        ← configuração de ruff e mypy
 .pre-commit-config.yaml
 .github/workflows/ci.yml  ← CI (lint, tipos, testes, build Docker)
 .env.example          ← template de variáveis de ambiente
-requirements.txt      ← dependências de runtime
+requirements.txt      ← dependências de runtime (faixas)
+requirements.lock     ← versões fixadas (build reprodutível)
 requirements-dev.txt  ← dependências de desenvolvimento/teste
 Dockerfile
 docker-compose.yml
@@ -86,7 +87,9 @@ A lista completa de variáveis está em `.env.example`.
 Requer Python 3.10+.
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.lock   # versões fixadas (recomendado)
+# ou, para aceitar as faixas de versão:
+# pip install -r requirements.txt
 ```
 
 ---
@@ -266,8 +269,10 @@ DVs válidos usando implementação independente do algoritmo).
 
 - **ruff** (lint) e **mypy** (tipagem) configurados em `pyproject.toml`.
 - **pre-commit** (`.pre-commit-config.yaml`): checagem de YAML, whitespace, EOF e `ruff --fix`.
-- **GitHub Actions** (`.github/workflows/ci.yml`): `ruff` + `mypy` + `pytest` em Python 3.11/3.12
-  e build da imagem Docker.
+- **GitHub Actions** (`.github/workflows/ci.yml`): `ruff` + `mypy` + `pytest` em Python 3.11/3.12,
+  build da imagem Docker e scan de vulnerabilidades com Trivy.
+- **Lockfile** (`requirements.lock`): versões exatas das dependências de runtime para builds
+  reprodutíveis; o `Dockerfile` e o `requirements-dev.txt` instalam a partir dele.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -337,6 +342,7 @@ O banco MySQL é inicializado automaticamente com o schema de `database/schema.s
 
 A imagem roda com usuário não-root (`appuser`, uid 1000), e o `docker-compose.yml`:
 - expõe o MySQL apenas em `127.0.0.1:3306` (nunca na rede externa);
+- usa um usuário MySQL não-root para a aplicação (`MYSQL_APP_USER`/`MYSQL_APP_PASSWORD`), com a senha root separada (`MYSQL_ROOT_PASSWORD`);
 - persiste `jobs.db` e `api_cache.db` no volume nomeado `app_data` (não se perdem ao recriar o container);
 - usa `.dockerignore` para não copiar `.env`, `.git`, `input/`, `output_cruzamento/` e artefatos locais para a imagem.
 

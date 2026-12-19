@@ -7,6 +7,10 @@ services:
       - .env
     environment:
       DB_HOST: db
+      # No Docker, a app usa o usuário criado pelo entrypoint do MySQL
+      # (independente do DB_USER/DB_PASSWORD usados no modo local).
+      DB_USER: ${MYSQL_APP_USER:-app}
+      DB_PASSWORD: ${MYSQL_APP_PASSWORD:-app}
       # Estado (jobs e cache) em volume nomeado: sobrevive a recriação do container
       JOB_DB_PATH: /app/data/jobs.db
       API_CACHE_PATH: /app/data/api_cache.db
@@ -22,8 +26,11 @@ services:
   db:
     image: mysql:8.0
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${DB_DATABASE:-cnpj_db}
+      # Usuário não-root usado pela aplicação
+      MYSQL_USER: ${MYSQL_APP_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:-app}
     ports:
       # Só acessível pelo host local — nunca exposto à rede
       - "127.0.0.1:3306:3306"
@@ -31,7 +38,7 @@ services:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-root}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root}"]
       interval: 10s
       timeout: 5s
       retries: 5

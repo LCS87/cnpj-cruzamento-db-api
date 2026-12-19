@@ -21,7 +21,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: |
-            requirements.txt
+            requirements.lock
             requirements-dev.txt
 
       - name: Instalar dependências
@@ -37,10 +37,23 @@ jobs:
         run: python -m pytest
 
   docker:
-    name: build da imagem
+    name: build + scan da imagem
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Validar docker-compose
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
       - name: Build
         run: docker build -t cnpj-cruzamento-api:ci .
+
+      - name: Scan de vulnerabilidades (Trivy)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+            cnpj-cruzamento-api:ci
