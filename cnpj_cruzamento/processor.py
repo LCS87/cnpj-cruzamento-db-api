@@ -13,15 +13,12 @@ import csv
 import logging
 import time
 import os
-import sys
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import httpx
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-from utils import formatar_cnpj, validar_cnpj  # noqa: E402
-
+from src.utils import formatar_cnpj, validar_cnpj
 from .db import consultar_situacao_db, preparar_lote
 from .api import consultar_cnpj_api_async
 
@@ -37,10 +34,9 @@ def _ler_arquivo(caminho: str) -> pd.DataFrame | None:
     ext = os.path.splitext(caminho)[1].lower()
     try:
         if ext == '.csv':
-            for params in [{'sep': ';', 'encoding': 'utf-8'}, {'sep': ',', 'encoding': 'utf-8'},
-                           {'sep': ';', 'encoding': 'latin-1'}]:
+            for sep, encoding in [(';', 'utf-8'), (',', 'utf-8'), (';', 'latin-1')]:
                 try:
-                    df = pd.read_csv(caminho, dtype=str, **params)
+                    df = pd.read_csv(caminho, dtype=str, sep=sep, encoding=encoding)
                     if len(df.columns) > 1:
                         return df
                 except Exception:
@@ -76,6 +72,11 @@ def _formatar_cnpj(valor) -> str | None:
     """Limpa o CNPJ e valida os dígitos verificadores (módulo 11)."""
     limpo = formatar_cnpj(valor)
     return limpo if limpo and validar_cnpj(limpo) else None
+
+
+def _normalizar_texto(valor: str) -> str:
+    """Remove acentos/pontuação e caixa para comparar razões sociais."""
+    return re.sub(r'\W+', '', valor.lower())
 
 
 def processar_arquivo(
@@ -130,7 +131,7 @@ def processar_arquivo(
     df['_cnpj_limpo'] = df[col_cnpj].apply(_formatar_cnpj)
 
     total = len(df)
-    stats = {
+    stats: dict[str, Any] = {
         'arquivo': nome,
         'total': total,
         'coincide_status': 0,
@@ -209,16 +210,16 @@ def processar_arquivo(
     # ------------------------------------------------------------------
     ultimo_log = time.time()
 
-    for index, row in df.iterrows():
+    for pos, (index, row) in enumerate(df.iterrows()):
         cnpj = row['_cnpj_limpo']
 
         agora = time.time()
         intervalo = config['system_config'].get('update_interval', 2)
-        if agora - ultimo_log >= intervalo or (index + 1) == total:
+        if agora - ultimo_log >= intervalo or (pos + 1) == total:
             decorrido = agora - inicio
-            vel = (index + 1) / decorrido if decorrido > 0 else 0
-            restante = (total - (index + 1)) / vel if vel > 0 else 0
-            logger.info(f"Progresso: {index + 1}/{total} ({(index+1)/total*100:.1f}%) "
+            vel = (pos + 1) / decorrido if decorrido > 0 else 0
+            restante = (total - (pos + 1)) / vel if vel > 0 else 0
+            logger.info(f"Progresso: {pos + 1}/{total} ({(pos+1)/total*100:.1f}%) "
                         f"| {vel:.1f} CNPJs/s | restante: {restante:.0f}s")
             ultimo_log = agora
 
@@ -227,8 +228,8 @@ def processar_arquivo(
                 try:
                     callback_progresso({
                         'total': total,
-                        'processados': int(index) + 1,
-                        'progresso_pct': round((index + 1) / total * 100, 1) if total else 0.0,
+                        'processados': pos + 1,
+                        'progresso_pct': round((pos + 1) / total * 100, 1) if total else 0.0,
                     })
                 except Exception as e:
                     logger.warning(f"Falha no callback de progresso: {e}")
@@ -281,8 +282,11 @@ def processar_arquivo(
         razao_arquivo = row.get('razao_social', '')
         razao_api = resultado_api.get(col_razao_api, '')
         if razao_arquivo and razao_api:
-            norm = lambda s: re.sub(r'\W+', '', s.lower())
-            df.at[index, col_razao_compara] = "COINCIDE" if norm(razao_arquivo) == norm(razao_api) else "DIVERGENTE"
+            df.at[index, col_razao_compara] = (
+                "COINCIDE"
+                if _normalizar_texto(razao_arquivo) == _normalizar_texto(razao_api)
+                else "DIVERGENTE"
+            )
         else:
             df.at[index, col_razao_compara] = "N/A"
 

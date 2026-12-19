@@ -13,10 +13,9 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request
 
-try:  # importado como `security` (src no sys.path)
-    from utils import validar_cnpj as validar_cnpj_oficial
-except ImportError:  # importado como `src.security`
-    from .utils import validar_cnpj as validar_cnpj_oficial
+from . import utils
+
+validar_cnpj_oficial = utils.validar_cnpj
 
 logger = logging.getLogger(__name__)
 

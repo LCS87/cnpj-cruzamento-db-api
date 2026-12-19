@@ -11,7 +11,6 @@ Se o pacote `prometheus-client` não estiver instalado, tudo degrada para
 no-op silencioso — a aplicação nunca quebra por falta de observabilidade.
 """
 import logging
-import time
 import uuid
 from contextvars import ContextVar
 
@@ -85,13 +84,13 @@ try:
 
 except ImportError:  # prometheus-client ausente → no-op
 
-    def _metrica_http(*_a, **_k):
+    def _metrica_http(method: str, path_template: str, status: int, duracao: float):
         pass
 
-    def metrica_api(*_a, **_k):
+    def metrica_api(resultado: str):
         pass
 
-    def atualizar_gauges(*_a, **_k):
+    def atualizar_gauges(jobs_ativos: int, cache_registros: int | None = None):
         pass
 
     def render_metrics() -> tuple[bytes, str]:

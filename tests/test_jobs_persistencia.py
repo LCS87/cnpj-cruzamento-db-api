@@ -91,6 +91,6 @@ def test_gravacao_de_progresso_throttle_nao_perde_estado_final(tmp_path, monkeyp
 
 def test_cnpjs_sinteticos_passam_na_validacao_oficial(cnpjs_validos):
     """200 CNPJs gerados por script independente validam no algoritmo da API."""
-    import security
+    from src import security
     assert len(cnpjs_validos) == 200
     assert all(security.validar_cnpj_oficial(c) for c in cnpjs_validos)

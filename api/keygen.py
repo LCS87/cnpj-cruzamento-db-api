@@ -9,8 +9,7 @@ Adicione a chave gerada na variável de ambiente API_KEYS (separadas por vírgul
 """
 import sys
 
-sys.path.insert(0, "src")
-from security import gerar_api_key  # noqa: E402
+from src.security import gerar_api_key
 
 
 def main():

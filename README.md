@@ -36,8 +36,12 @@ database/
 input/                ← arquivos CSV/XLSX para processar
 output_cruzamento/    ← resultados gerados
 config.yaml           ← configurações centralizadas
+pyproject.toml        ← configuração de ruff e mypy
+.pre-commit-config.yaml
+.github/workflows/ci.yml  ← CI (lint, tipos, testes, build Docker)
 .env.example          ← template de variáveis de ambiente
-requirements.txt
+requirements.txt      ← dependências de runtime
+requirements-dev.txt  ← dependências de desenvolvimento/teste
 Dockerfile
 docker-compose.yml
 run.py                ← entry point CLI
@@ -257,6 +261,21 @@ python -m pytest -v tests/test_security.py   # módulo específico
 Configuração em `pytest.ini` + `tests/conftest.py` (variáveis de ambiente de teste
 isoladas em `.pytest_tmp/`; fixture `cnpjs_validos` gera 200 CNPJs sintéticos com
 DVs válidos usando implementação independente do algoritmo).
+
+### Lint, tipagem e CI
+
+- **ruff** (lint) e **mypy** (tipagem) configurados em `pyproject.toml`.
+- **pre-commit** (`.pre-commit-config.yaml`): checagem de YAML, whitespace, EOF e `ruff --fix`.
+- **GitHub Actions** (`.github/workflows/ci.yml`): `ruff` + `mypy` + `pytest` em Python 3.11/3.12
+  e build da imagem Docker.
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+mypy src api cnpj_cruzamento run.py
+python -m pytest
+pre-commit install   # opcional: roda as checagens antes de cada commit
+```
 
 ---
 

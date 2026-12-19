@@ -4,13 +4,10 @@ Rota de health check.
 Fase 2: inclui métricas do cache de API (entradas válidas/total) para
 observabilidade do consumo de créditos.
 """
-import sys
-import os
 from fastapi import APIRouter, Depends
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
-from config import DB_CONFIG, API_CONFIG
-import security
+from src.config import DB_CONFIG, API_CONFIG
+from src import security
 from cnpj_cruzamento.db import get_db_connection
 from cnpj_cruzamento import cache as api_cache
 from api.models import HealthResponse

@@ -19,16 +19,13 @@ from tenacity import (
 from . import cache
 
 try:  # observabilidade é opcional; nunca deve quebrar o pipeline
-    import os as _os
-    import sys as _sys
-    _sys.path.insert(0, _os.path.join(_os.path.dirname(__file__), '..', 'src'))
-    import observabilidade as obs
+    from src import observabilidade as obs
 except ImportError:  # pragma: no cover
     class _ObsNoop:
         @staticmethod
         def metrica_api(*_a, **_k):
             pass
-    obs = _ObsNoop()
+    obs = _ObsNoop()  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -178,8 +175,7 @@ async def consultar_cnpj_api_async(
     headers = {"token": token, "Accept": "application/json"}
 
     dono_do_cliente = cliente is None
-    if dono_do_cliente:
-        cliente = httpx.AsyncClient(timeout=timeout)
+    cliente_http = cliente if cliente is not None else httpx.AsyncClient(timeout=timeout)
 
     @retry(
         retry=retry_if_exception_type(TransientAPIError),
@@ -191,9 +187,9 @@ async def consultar_cnpj_api_async(
         try:
             if semaphore is not None:
                 async with semaphore:
-                    resposta = await cliente.get(url, headers=headers)
+                    resposta = await cliente_http.get(url, headers=headers)
             else:
-                resposta = await cliente.get(url, headers=headers)
+                resposta = await cliente_http.get(url, headers=headers)
         except httpx.TransportError as e:
             raise TransientAPIError(f"Erro de Conexão: {e}") from e
         if resposta.status_code == 429 or resposta.status_code >= 500:
@@ -220,4 +216,4 @@ async def consultar_cnpj_api_async(
         return _resposta_de_erro(e, col_config)
     finally:
         if dono_do_cliente:
-            await cliente.aclose()
+            await cliente_http.aclose()

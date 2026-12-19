@@ -2,6 +2,7 @@
 Configurações do sistema de cruzamento de CNPJs
 """
 import os
+from typing import Any
 from dotenv import load_dotenv
 import yaml
 from pathlib import Path
@@ -13,7 +14,7 @@ load_dotenv()
 BASE_DIR = Path(__file__).parent.parent
 
 # Configurações do Banco de Dados
-DB_CONFIG = {
+DB_CONFIG: dict[str, Any] = {
     'host': os.getenv('DB_HOST', 'localhost'),
     'port': int(os.getenv('DB_PORT', 3306)),
     'database': os.getenv('DB_DATABASE', 'cnpj_db'),
@@ -25,7 +26,7 @@ DB_CONFIG = {
 }
 
 # Configurações da API
-API_CONFIG = {
+API_CONFIG: dict[str, Any] = {
     'token': os.getenv('API_TOKEN', ''),
     'base_url': os.getenv('API_BASE_URL', 'https://api.invertexto.com/v1/cnpj/'),
     'timeout': int(os.getenv('TIMEOUT_API', 30)),
@@ -34,7 +35,7 @@ API_CONFIG = {
 }
 
 # Configurações do Sistema
-SYSTEM_CONFIG = {
+SYSTEM_CONFIG: dict[str, Any] = {
     'input_folder': os.getenv('INPUT_FOLDER', 'input'),
     'output_folder': os.getenv('OUTPUT_FOLDER', 'output_cruzamento'),
     'log_level': os.getenv('LOG_LEVEL', 'INFO'),
@@ -44,7 +45,7 @@ SYSTEM_CONFIG = {
 }
 
 # Configurações de Processamento
-PROCESSING_CONFIG = {
+PROCESSING_CONFIG: dict[str, Any] = {
     'cnpj_aliases': ['cnpj', 'cnpj_completo', 'cnpj_base', 'cnpj_num', 'documento'],
     'output_separator': ';',
     'output_encoding': 'utf-8',
@@ -112,13 +113,13 @@ if YAML_CONFIG:
         PROCESSING_CONFIG['cnpj_aliases'] = YAML_CONFIG['columns'].get('cnpj_aliases', PROCESSING_CONFIG['cnpj_aliases'])
 
 # Configurações de colunas
-COLUMN_CONFIG = {
+COLUMN_CONFIG: dict[str, Any] = {
     # Colunas do banco de dados
     'db': {
         'situacao': 'situacao_cadastral',
         'motivo': 'motivo_situacao_cadastral'
     },
-    
+
     # Colunas de resultado
     'output': {
         'db_status': 'Status_CNPJ_DB',

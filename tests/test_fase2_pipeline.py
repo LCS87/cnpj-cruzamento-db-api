@@ -6,7 +6,6 @@ httpx.Client / httpx.AsyncClient — nenhum tráfego real de rede.
 """
 import asyncio
 import importlib
-import os
 
 import httpx
 import pytest
@@ -173,7 +172,6 @@ class TestAssincrono:
         _injetar_transport(monkeypatch, h)
 
         async def principal():
-            C = httpx.Client  # transport já é mockado pelo fixture? não: AsyncClient lambda
             async with httpx.AsyncClient(timeout=5) as cliente:
                 return await asyncio.gather(*[
                     api_mod.consultar_cnpj_api_async(c, _config(), COL_CONFIG, cliente=cliente)

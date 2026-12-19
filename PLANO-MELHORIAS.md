@@ -132,8 +132,8 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Batch de consultas MySQL (query `IN` única por arquivo + cache por conexão) — Fase 2
 - [ ] Connection pooling (SQLAlchemy)
 - [ ] Migrações (Alembic) + tabela de histórico de jobs
-- [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (93 casos: segurança, persistência, endpoints, interface web); [ ] ruff/mypy/pre-commit
-- [ ] CI/CD GitHub Actions + Trivy
+- [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (93 casos: segurança, persistência, endpoints, interface web); [x] ruff/mypy/pre-commit
+- [x] CI GitHub Actions (ruff + mypy + pytest + build da imagem); [ ] Trivy/scan de imagem
 
 ### Fase 3 — Observabilidade & Interface (4–6 semanas)
 - [x] `/metrics` Prometheus protegido por API key (`api/routes/metrics.py`) + middleware de latência/contadores com labels normalizados — Fase 3

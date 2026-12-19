@@ -8,17 +8,15 @@ Proteções aplicadas (Fase 1 — Segurança):
 - Validação do caminho de download dentro de OUTPUT_FOLDER
 """
 import os
-import sys
 import logging
 import uuid
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Depends
 from fastapi.responses import FileResponse
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
-from config import DB_CONFIG, API_CONFIG, SYSTEM_CONFIG, PROCESSING_CONFIG
-from config import SITUACAO_MAP, MOTIVO_MAP, COLUMN_CONFIG, YAML_CONFIG
-import security
+from src.config import DB_CONFIG, API_CONFIG, SYSTEM_CONFIG, PROCESSING_CONFIG
+from src.config import SITUACAO_MAP, MOTIVO_MAP, COLUMN_CONFIG, YAML_CONFIG
+from src import security
 from cnpj_cruzamento.db import get_db_connection
 from cnpj_cruzamento.processor import processar_arquivo
 from api.jobs import criar_job, atualizar_job, obter_job, listar_jobs
@@ -144,7 +142,7 @@ async def upload_arquivo(background_tasks: BackgroundTasks, file: UploadFile = F
     return obter_job(job_id)
 
 
-def _formatar_tamanho(n: int) -> str:
+def _formatar_tamanho(n: float) -> str:
     for unidade in ("B", "KB", "MB", "GB"):
         if n < 1024:
             return f"{n:.1f} {unidade}"

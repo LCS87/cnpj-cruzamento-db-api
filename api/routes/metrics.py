@@ -6,14 +6,12 @@ Protegido por autenticação quando `METRICS_PUBLICA=false` (padrão em produç�
 /v1/health continua sendo o probe público de liveness/readiness).
 """
 import os
-import sys
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
-import observabilidade as obs  # noqa: E402
-import security  # noqa: E402
+from src import observabilidade as obs
+from src import security
 
 router = APIRouter()
 

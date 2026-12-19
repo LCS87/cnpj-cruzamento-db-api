@@ -2,7 +2,6 @@
 API REST - Sistema de Cruzamento de CNPJs
 """
 import logging
-import sys
 import os
 import time
 from contextlib import asynccontextmanager
@@ -10,12 +9,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-from utils import setup_logging
-from config import SYSTEM_CONFIG, DB_CONFIG, API_CONFIG
-import security
-import observabilidade as obs
+from src.utils import setup_logging
+from src.config import SYSTEM_CONFIG, DB_CONFIG, API_CONFIG
+from src import security
+from src import observabilidade as obs
 from .jobs import carregar_jobs_pendentes
+from .routes import cnpj, cruzamento, health, metrics
+from .web import ui as web_ui
 
 # Logging com redação de segredos + correlation-id em cada linha (Fase 3)
 setup_logging(log_level=SYSTEM_CONFIG.get('log_level', 'INFO'))
@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
     if dsn:
         try:
             import sentry_sdk
-            from observabilidade import REQUEST_ID as _rid
+            from src.observabilidade import REQUEST_ID as _rid
 
             def _tracing_before_send(event, hint):
                 event.setdefault("extra", {})["request_id"] = _rid.get()
@@ -140,9 +140,6 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["X-API-Key", "Content-Type"],
 )
-
-from .routes import cnpj, cruzamento, health, metrics
-from .web import ui as web_ui
 
 app.include_router(health.router, prefix="/v1", tags=["health"])
 app.include_router(cnpj.router, prefix="/v1", tags=["cnpj"])

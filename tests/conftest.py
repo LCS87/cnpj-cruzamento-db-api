@@ -8,8 +8,11 @@ import de api.* ou src.* (security/config leem env no momento do import).
 - JOB_DB_PATH / INPUT_FOLDER / OUTPUT_FOLDER -> isolamento em tmp_path da sessão
 """
 import os
+import random as _random
 import shutil
 import sys
+
+from pytest import fixture as _fixture
 
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -28,15 +31,11 @@ os.environ["INPUT_FOLDER"] = os.path.join(_TMP, "input")
 os.environ["OUTPUT_FOLDER"] = os.path.join(_TMP, "output")
 
 sys.path.insert(0, _ROOT)
-sys.path.insert(0, os.path.join(_ROOT, "src"))
 
 
 # ---------------------------------------------------------------------------
 # Fixtures compartilhadas
 # ---------------------------------------------------------------------------
-import random as _random
-
-from pytest import fixture as _fixture
 
 
 def _dv_cnpj(base: str) -> int:

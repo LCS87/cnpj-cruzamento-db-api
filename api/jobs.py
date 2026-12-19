@@ -191,7 +191,7 @@ def atualizar_job(job_id: str, **kwargs):
 def _atualizar_gauge_jobs():
     """Atualiza a métrica Prometheus de jobs ativos (Fase 3; no-op se indisponível)."""
     try:
-        import observabilidade as obs
+        from src import observabilidade as obs
         ativos = sum(1 for j in _cache.values() if j.status == JobStatus.processing)
         obs.atualizar_gauges(ativos)
     except Exception:

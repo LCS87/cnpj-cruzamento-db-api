@@ -23,7 +23,7 @@ def setup_logging(log_level='INFO', log_file='cnpj_cruzamento.log'):
         def filter(self, record):
             if not hasattr(record, "request_id"):
                 try:
-                    import observabilidade as _obs
+                    from src import observabilidade as _obs
                     record.request_id = _obs.REQUEST_ID.get()
                 except Exception:
                     record.request_id = "-"

@@ -6,10 +6,6 @@ import sys
 import argparse
 import logging
 import os
-from pathlib import Path
-
-# Adicionar src ao path para importar config.py
-sys.path.insert(0, str(Path(__file__).parent / 'src'))
 
 
 def main():

@@ -5,7 +5,6 @@ Testes da Fase 3 — Observabilidade:
 - normalização de labels: ids dinâmicos não viram séries novas (cardinality)
 - LOG_FORMAT=json: linhas parseáveis como JSON com request_id
 """
-import io
 import json
 import logging
 
@@ -90,7 +89,7 @@ def test_labels_normalizados_sem_vazamento_de_cardinalidade(
 # ---------------------------------------------------------------------------
 def test_metrica_api_noop_seguro():
     """metrica_api nunca lança exceção mesmo com rótulos inesperados."""
-    import observabilidade as obs
+    from src import observabilidade as obs
     obs.metrica_api("cache_hit")
     obs.metrica_api("ok")
     obs.atualizar_gauges(3, 10)
@@ -101,7 +100,7 @@ def test_metrica_api_noop_seguro():
 # ---------------------------------------------------------------------------
 def test_log_format_json_gera_linhas_parseaveis(monkeypatch, tmp_path):
     monkeypatch.setenv("LOG_FORMAT", "json")
-    from utils import setup_logging
+    from src.utils import setup_logging
 
     log_file = str(tmp_path / "teste.json.log")
     logger = logging.getLogger("teste_fase3_json")
@@ -113,7 +112,7 @@ def test_log_format_json_gera_linhas_parseaveis(monkeypatch, tmp_path):
         for h in logging.getLogger().handlers:
             h.flush()
         with open(log_file, encoding="utf-8") as f:
-            linha = [l for l in f if "mensagem de teste fase3" in l][-1]
+            linha = [texto for texto in f if "mensagem de teste fase3" in texto][-1]
         payload = json.loads(linha)
         assert payload["message"] == "mensagem de teste fase3"
         assert "request_id" in payload
@@ -128,14 +127,14 @@ def test_log_format_json_gera_linhas_parseaveis(monkeypatch, tmp_path):
 
 def test_log_format_texto_contem_request_id(monkeypatch, tmp_path):
     monkeypatch.setenv("LOG_FORMAT", "text")
-    from utils import setup_logging
+    from src.utils import setup_logging
 
     log_file = str(tmp_path / "teste.txt.log")
     logger = logging.getLogger("teste_fase3_texto")
     old_handlers = list(logging.getLogger().handlers)
     setup_logging(log_level="INFO", log_file=log_file)
     try:
-        import observabilidade as obs
+        from src import observabilidade as obs
         tok = obs.REQUEST_ID.set("rid-teste-123")
         try:
             logger.info("linha com correlation id")

@@ -3,13 +3,10 @@ Orquestração do processamento de todos os arquivos da pasta de entrada.
 """
 import logging
 import os
-import sys
 import time
 from glob import glob
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-
-from config import (
+from src.config import (
     DB_CONFIG, API_CONFIG, SYSTEM_CONFIG, PROCESSING_CONFIG,
     SITUACAO_MAP, MOTIVO_MAP, COLUMN_CONFIG, YAML_CONFIG
 )

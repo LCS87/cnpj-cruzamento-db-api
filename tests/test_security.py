@@ -4,7 +4,7 @@ import logging
 import pytest
 from fastapi import HTTPException
 
-import security
+from src import security
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +210,9 @@ def test_auth_aplica_rate_limit_429(monkeypatch):
     monkeypatch.setattr(security.time, "monotonic", relogio.monotonic)
     monkeypatch.setitem(security._limiter_holder, "instancia", security.RateLimiter(2))
 
-    req = lambda: RequestFalso({"X-API-Key": "chave-teste-1"})
+    def req():
+        return RequestFalso({"X-API-Key": "chave-teste-1"})
+
     security.verificar_api_key(req())
     security.verificar_api_key(req())
     with pytest.raises(HTTPException) as exc:
@@ -266,7 +268,7 @@ def test_checar_configuracao_segura_detecta_api_key_padrao(monkeypatch):
 
 
 def test_formatar_cnpj_remove_sufixo_float_e_valida_dv():
-    import utils
+    from src import utils
     # CNPJ lido de planilha pode vir como float: "...81.0"
     assert utils.formatar_cnpj("11222333000181.0") == "11222333000181"
     assert utils.validar_cnpj("11222333000181") is True

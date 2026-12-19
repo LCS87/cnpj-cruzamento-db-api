@@ -5,13 +5,10 @@ Protegida por X-API-Key + rate limiting; usa validação oficial de dígitos
 verificadores do CNPJ (módulo 11).
 """
 import re
-import sys
-import os
 from fastapi import APIRouter, HTTPException, Depends
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
-from config import DB_CONFIG, API_CONFIG, COLUMN_CONFIG, SITUACAO_MAP, MOTIVO_MAP, YAML_CONFIG
-import security
+from src.config import DB_CONFIG, API_CONFIG, COLUMN_CONFIG, SITUACAO_MAP, MOTIVO_MAP, YAML_CONFIG
+from src import security
 from cnpj_cruzamento.db import get_db_connection, consultar_situacao_db
 from cnpj_cruzamento.api import consultar_cnpj_api
 from api.models import CnpjResultado

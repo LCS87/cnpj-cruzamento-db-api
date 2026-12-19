@@ -2,10 +2,6 @@
 Módulo de conexão e consultas ao banco de dados MySQL.
 """
 import logging
-import sys
-import os
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from mysql.connector import Error
 import mysql.connector
@@ -48,7 +44,7 @@ def consultar_situacao_db(conn, cnpj_limpo: str, tabela: str,
     if cnpj_limpo in cache:
         return _traduzir(cache[cnpj_limpo], situacao_map, motivo_map)
 
-    lote = _coletar_lote_e_executar(conn, tabela, col_situacao, col_motivo, cache)
+    _coletar_lote_e_executar(conn, tabela, col_situacao, col_motivo, cache)
     if cnpj_limpo in cache:
         return _traduzir(cache[cnpj_limpo], situacao_map, motivo_map)
     # Se este CNPJ não entrou no lote (ex.: falha SQL), consulta individual
@@ -129,7 +125,7 @@ def _consultar_bloco(conn, tabela: str, col_situacao: str, col_motivo: str,
     cursor = conn.cursor()
     try:
         marcadores = ",".join("(%s,%s,%s)" for _ in bloco)
-        params = []
+        params: list[str] = []
         for c in bloco:
             params.extend(_split_cnpj(c))
         cursor.execute(
