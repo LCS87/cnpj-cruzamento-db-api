@@ -85,8 +85,8 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - **ruff** (lint+format) e **mypy** (type checking) pré-commit.
 - **pre-commit** hooks.
 - **GitHub Actions**: lint → type check → testes → build Docker → scan de imagens (Trivy) → publish.
-- **Dependabot/Renovate** para atualização de dependências.
-- `uv` ou `pip-tools` com lockfile (`requirements.lock` / `uv.lock`) — deps atuais usam `>=`, o que quebra reprodutibilidade.
+- **Dependabot** (`.github/dependabot.yml`) para atualização de dependências (pip, npm, Actions e Docker).
+- **Lockfile** (`requirements.lock`, gerado de `requirements.txt`) para builds reprodutíveis do backend; o frontend usa `package-lock.json`.
 - **Alembic/Flyway** para migrações versionadas do schema (hoje só `schema.sql` inicial).
 
 ### 3.4 Interface (frontend)
@@ -148,7 +148,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Multi-fontes de API (Invertexto + BrasilAPI + Receita WS) com fallback
 - [x] Webhooks ao concluir jobs
 - [x] Multi-tenant com cotas por cliente
-- [ ] Carga dos microdados da Receita (datasets oficiais completos) com Polars
+- [x] Carga dos microdados da Receita (datasets oficiais completos) com Polars
 
 ---
 

@@ -13,6 +13,7 @@ cnpj_cruzamento/      ← pacote principal de processamento
   api.py              ← consultas à API Invertexto
   processor.py        ← lógica de cruzamento e comparação
   runner.py           ← orquestração de arquivos
+  carga.py            ← carga dos microdados da Receita (Polars)
 api/                  ← API REST (FastAPI)
   main.py
   models.py
@@ -370,6 +371,8 @@ DVs válidos usando implementação independente do algoritmo).
   build da imagem Docker e scan de vulnerabilidades com Trivy.
 - **Lockfile** (`requirements.lock`): versões exatas das dependências de runtime para builds
   reprodutíveis; o `Dockerfile` e o `requirements-dev.txt` instalam a partir dele.
+- **Dependabot** (`.github/dependabot.yml`): atualizações semanais de pip/npm e mensais de
+  GitHub Actions/Docker.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -474,6 +477,25 @@ O schema em `database/schema.sql` cria:
 - View `vw_cnpj_completo` — consulta unificada com descrições decodificadas
 
 Os dados do CNPJ (Receita Federal) podem ser obtidos em: https://dados.gov.br/dados/conjuntos-dados/cadastro-nacional-da-pessoa-juridica---cnpj
+
+### Carga dos microdados da Receita (Polars)
+
+Baixe os arquivos abertos da Receita (`EMPRECSV`, `ESTEECSV`, `MUNICCSV`,
+`NATJUCSV`, `CNAECSV`, `QUALSCSV`) e aponte a pasta:
+
+```bash
+python -m cnpj_cruzamento.carga dados_receita
+# apenas uma tabela / com blocos maiores:
+python -m cnpj_cruzamento.carga dados_receita --tipo empresas --lote 100000
+# recarregar do zero (TRUNCATE nas tabelas envolvidas):
+python -m cnpj_cruzamento.carga dados_receita --truncar
+```
+
+- Lê em blocos: o arquivo latin-1 é decodificado e reparseado pelo Polars em
+  memória controlada — funciona com arquivos de vários GB.
+- A ordem respeita as dependências: tabelas de descrição, `empresas` e por fim
+  `estabelecimentos` (FK).
+- Requer o schema aplicado no MySQL (`database/schema.sql` ou `alembic upgrade head`).
 
 As conexões MySQL são reaproveitadas via pool (`DB_POOL_SIZE`, padrão 5); `conn.close()`
 devolve a conexão ao pool em vez de encerrá-la.
