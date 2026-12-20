@@ -23,6 +23,7 @@ from cnpj_cruzamento.processor import processar_arquivo
 from api.jobs import criar_job, atualizar_job, obter_job, listar_jobs
 from api.models import JobResponse, JobStatus
 from api.exportacao import gerar_pdf, gerar_xlsx
+from api.webhooks import enviar_webhook
 
 router = APIRouter(dependencies=[Depends(security.verificar_api_key)])
 logger = logging.getLogger(__name__)
@@ -41,6 +42,14 @@ def _config_completa() -> dict:
     }
 
 
+def _finalizar_job(job_id: str, **campos):
+    """Atualiza o estado final do job e dispara o webhook (se configurado)."""
+    atualizar_job(job_id, **campos)
+    job = obter_job(job_id)
+    if job is not None:
+        enviar_webhook(job)
+
+
 def _executar_job(job_id: str, caminho_arquivo: str):
     """Executa o processamento em background e atualiza o job."""
     atualizar_job(job_id, status=JobStatus.processing)
@@ -56,27 +65,32 @@ def _executar_job(job_id: str, caminho_arquivo: str):
 
     conn = get_db_connection(config['db_config'])
     if not conn:
-        atualizar_job(job_id, status=JobStatus.error, mensagem="Banco de dados indisponível.")
         _remover_arquivo(caminho_arquivo)
+        _finalizar_job(job_id, status=JobStatus.error, mensagem="Banco de dados indisponível.")
         return
 
+    erro_job = None
     try:
         stats = processar_arquivo(caminho_arquivo, conn, config, callback_progresso=_on_progresso)
     except Exception as e:
         logger.exception(f"Erro inesperado no job {job_id}")
-        atualizar_job(job_id, status=JobStatus.error, mensagem=f"Erro inesperado: {e}")
-        return
+        erro_job = f"Erro inesperado: {e}"
+        stats = {}
     finally:
         conn.close()
         # O upload é uma cópia transitória com nome único; o resultado fica em output/.
         _remover_arquivo(caminho_arquivo)
 
+    if erro_job:
+        _finalizar_job(job_id, status=JobStatus.error, mensagem=erro_job)
+        return
+
     if 'erro' in stats:
-        atualizar_job(job_id, status=JobStatus.error, mensagem=stats['erro'])
+        _finalizar_job(job_id, status=JobStatus.error, mensagem=stats['erro'])
         return
 
     saida = stats.get('saida')
-    atualizar_job(
+    _finalizar_job(
         job_id,
         status=JobStatus.done,
         total=stats.get('total'),

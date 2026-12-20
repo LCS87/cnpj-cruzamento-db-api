@@ -256,6 +256,31 @@ curl -O -H "X-API-Key: $API_KEY" \
   "http://localhost:8000/v1/cruzamento/abc-123/export?formato=xlsx"
 ```
 
+### Webhooks
+
+Com `WEBHOOK_URL` definido, a API envia um `POST` JSON sempre que um job termina
+(`done` ou `error`). A entrega é best-effort: falha de webhook não altera o job.
+
+```json
+{
+  "evento": "job.finalizado",
+  "job_id": "abc-123",
+  "status": "done",
+  "arquivo": "entrada.csv",
+  "total": 120,
+  "coincide": 100,
+  "divergente": 15,
+  "erros": 5,
+  "tempo_segundos": 12.5,
+  "download_url": "/v1/cruzamento/abc-123/download",
+  "mensagem": null,
+  "enviado_em": "2026-12-19T20:00:00+00:00"
+}
+```
+
+Se `WEBHOOK_SECRET` estiver configurado, o corpo é assinado com HMAC-SHA256 no
+header `X-Webhook-Signature: sha256=<hex>` (valide antes de confiar no payload).
+
 ---
 
 ## Testes automatizados
