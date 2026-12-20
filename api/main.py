@@ -148,3 +148,4 @@ app.include_router(metrics.router, tags=["observabilidade"])
 
 # Interface web (Opção A): painel estático servido na raiz
 app.include_router(web_ui.router)
+web_ui.montar_assets(app)

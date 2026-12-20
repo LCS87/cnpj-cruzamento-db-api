@@ -14,3 +14,5 @@ output_cruzamento/
 tests/
 README.md
 PLANO-MELHORIAS.md
+frontend/node_modules/
+frontend/dist/

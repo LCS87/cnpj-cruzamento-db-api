@@ -1,22 +1,38 @@
 """
-Interface web (Opção A): página estática servida pelo próprio FastAPI.
+Interface web: serve a SPA React (frontend/dist) quando compilada; caso
+contrário, mantém o painel legado em HTML puro (api/web/index.html).
 
-Sem dependências adicionais — HTML/CSS/JS puro consumindo a API REST já existente.
-A rota raiz "/" exibe o painel de cruzamento; a documentação continua em /docs.
+A SPA é opcional em desenvolvimento: `npm run build` em frontend/ gera o dist.
 """
 import os
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 router = APIRouter()
 
-_INDEX = os.path.join(os.path.dirname(__file__), "index.html")
+_AQUI = os.path.dirname(__file__)
+_DIST = os.path.abspath(os.path.join(_AQUI, "..", "..", "frontend", "dist"))
+_LEGADO = os.path.join(_AQUI, "index.html")
+
+
+def _index_spa() -> str:
+    return os.path.join(_DIST, "index.html")
 
 
 @router.get("/", include_in_schema=False)
 def index():
-    """Serve o painel web do cruzamento de CNPJs."""
-    if not os.path.exists(_INDEX):
-        return {"erro": "Página não encontrada"}
-    return FileResponse(_INDEX, media_type="text/html")
+    """Serve a SPA (se compilada) ou o painel legado."""
+    if os.path.exists(_index_spa()):
+        return FileResponse(_index_spa(), media_type="text/html")
+    if os.path.exists(_LEGADO):
+        return FileResponse(_LEGADO, media_type="text/html")
+    return {"erro": "Página não encontrada"}
+
+
+def montar_assets(app):
+    """Monta /assets da SPA quando o build existe."""
+    pasta = os.path.join(_DIST, "assets")
+    if os.path.isdir(pasta):
+        app.mount("/assets", StaticFiles(directory=pasta), name="assets")

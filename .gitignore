@@ -16,3 +16,7 @@ input/*
 output_cruzamento/*
 !input/.gitkeep
 !output_cruzamento/.gitkeep
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

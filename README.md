@@ -25,8 +25,12 @@ api/                  ← API REST (FastAPI)
     metrics.py        ← GET /metrics (Prometheus)
     tasks.py          ← tarefas Celery (worker de jobs)
   web/
-    ui.py             ← GET / (serve o painel)
-    index.html        ← interface web (HTML/CSS/JS puro)
+    ui.py             ← GET / (serve a SPA ou o painel legado)
+    index.html        ← painel legado (fallback sem build)
+frontend/             ← SPA React (Vite + TypeScript)
+  package.json
+  src/                ← componentes, cliente da API e estilos
+  dist/               ← build servido pelo FastAPI (gerado, não versionado)
 src/
   config.py           ← configurações via .env + config.yaml
   security.py         ← autenticação, rate limiting, sanitização de upload
@@ -131,18 +135,28 @@ Colunas adicionadas ao arquivo de saída:
 
 ---
 
-## Uso — Interface Web (painel)
+## Uso — Interface Web (SPA React)
 
-A aplicação FastAPI serve um **painel web** na raiz (`http://localhost:8000/`), sem dependências adicionais (HTML/CSS/JS puro):
+A raiz (`http://localhost:8000/`) serve a **SPA React** (`frontend/`, Vite + TypeScript)
+quando existe um build em `frontend/dist`; sem build, cai no painel legado em HTML puro
+(`api/web/index.html`). Funcionalidades da SPA:
 
-- **Upload com arrastar e soltar** de CSV/XLSX/XLS
-- **Barra de progresso em tempo real** do cruzamento (polling a cada 2 s no endpoint de status)
-- **Estatísticas do resultado**: total, coincide, divergente e erros
-- **Download do CSV** processado com um clique
-- **Consulta rápida de um único CNPJ**
-- **Indicadores de saúde** (conexão com o banco e token da API) no cabeçalho
+- **Login por API key** (guardada apenas no localStorage do navegador)
+- **Upload com arrastar e soltar** de CSV/XLSX/XLS, com validação do cabeçalho de CNPJ antes do envio
+- **Jobs** com barra de progresso em tempo real (polling a cada 2 s), histórico e download do CSV
+- **Consulta unitária de CNPJ** com cartão de resultado formatado
+- **Dashboard** agregando coincidências, divergências, erros e estatísticas do cache
 
-O painel consome exclusivamente os endpoints REST existentes — nenhuma mudança de arquitetura foi necessária.
+### Desenvolvendo a SPA
+
+```bash
+cd frontend
+npm install
+npm run dev     # http://localhost:5173 (proxy /v1 para :8000)
+npm run build   # gera frontend/dist, servido pelo FastAPI
+```
+
+A SPA consome exclusivamente os endpoints REST existentes.
 
 ---
 
@@ -361,6 +375,7 @@ A imagem roda com usuário não-root (`appuser`, uid 1000), e o `docker-compose.
 - usa um usuário MySQL não-root para a aplicação (`MYSQL_APP_USER`/`MYSQL_APP_PASSWORD`), com a senha root separada (`MYSQL_ROOT_PASSWORD`);
 - persiste `jobs.db` e `api_cache.db` no volume nomeado `app_data` (não se perdem ao recriar o container);
 - sobe também `redis` (broker) e `worker` (Celery) para processar os jobs em fila;
+- faz build multi-stage da SPA React e a serve em `/` (o painel legado só aparece sem build);
 - usa `.dockerignore` para não copiar `.env`, `.git`, `input/`, `output_cruzamento/` e artefatos locais para a imagem.
 
 > Atenção: `docker compose down -v` apaga os volumes do banco e do estado da aplicação. Faça backup antes.
