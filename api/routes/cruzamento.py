@@ -10,9 +10,10 @@ Proteções aplicadas (Fase 1 — Segurança):
 import os
 import logging
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from src.config import DB_CONFIG, API_CONFIG, SYSTEM_CONFIG, PROCESSING_CONFIG
 from src.config import SITUACAO_MAP, MOTIVO_MAP, COLUMN_CONFIG, YAML_CONFIG
@@ -21,6 +22,7 @@ from cnpj_cruzamento.db import get_db_connection
 from cnpj_cruzamento.processor import processar_arquivo
 from api.jobs import criar_job, atualizar_job, obter_job, listar_jobs
 from api.models import JobResponse, JobStatus
+from api.exportacao import gerar_pdf, gerar_xlsx
 
 router = APIRouter(dependencies=[Depends(security.verificar_api_key)])
 logger = logging.getLogger(__name__)
@@ -171,28 +173,60 @@ def status_job(job_id: str):
     return job
 
 
-@router.get("/cruzamento/{job_id}/download")
-def download_resultado(job_id: str):
-    """Faz o download do arquivo de resultado quando o job estiver concluído."""
+def _obter_job_concluido(job_id: str) -> JobResponse:
     job = obter_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job não encontrado.")
     if job.status != JobStatus.done:
         raise HTTPException(status_code=409, detail=f"Job ainda não concluído. Status: {job.status}")
+    return job
 
+
+def _caminho_resultado(job: JobResponse) -> str:
     pasta_saida = SYSTEM_CONFIG['output_folder']
     # Cada job aponta para o seu próprio resultado; o fallback mantém
     # compatibilidade com jobs antigos (sem arquivo_saida persistido).
     nome_saida = job.arquivo_saida or f"{os.path.splitext(job.arquivo or '')[0]}_CRUZAMENTO.csv"
-    caminho_saida = security.validar_caminho_dentro_da_pasta(
+    caminho = security.validar_caminho_dentro_da_pasta(
         os.path.join(pasta_saida, nome_saida), pasta_saida
     )
-
-    if not os.path.exists(caminho_saida):
+    if not os.path.exists(caminho):
         raise HTTPException(status_code=404, detail="Arquivo de resultado não encontrado.")
+    return caminho
 
+
+@router.get("/cruzamento/{job_id}/download")
+def download_resultado(job_id: str):
+    """Faz o download do arquivo de resultado quando o job estiver concluído."""
+    caminho_saida = _caminho_resultado(_obter_job_concluido(job_id))
     return FileResponse(
         path=caminho_saida,
         media_type='text/csv',
         filename=os.path.basename(caminho_saida),
+    )
+
+
+@router.get("/cruzamento/{job_id}/export")
+def exportar_resultado(job_id: str, formato: Literal["xlsx", "pdf"] = "xlsx"):
+    """Exporta o resultado do job em XLSX formatado ou PDF resumido."""
+    job = _obter_job_concluido(job_id)
+    caminho = _caminho_resultado(job)
+
+    try:
+        if formato == "xlsx":
+            conteudo = gerar_xlsx(caminho, job)
+            media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            conteudo = gerar_pdf(caminho, job)
+            media = "application/pdf"
+    except Exception as e:
+        logger.exception(f"Falha ao gerar export {formato} do job {job_id}")
+        raise HTTPException(status_code=500, detail="Falha ao gerar o export.") from e
+
+    nome_base = os.path.splitext(job.arquivo or "resultado")[0]
+    nome = f"{nome_base}_{job_id[:8]}.{formato}"
+    return Response(
+        content=conteudo,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{nome}"'},
     )

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { baixarResultado, listJobs } from '../api'
+import { baixarExportacao, baixarResultado, listJobs } from '../api'
+import type { FormatoExport } from '../api'
 import type { Job } from '../types'
 import { formatarData, formatarDuracao, numero } from '../utils'
 
@@ -51,11 +52,16 @@ export default function JobsPanel({ apiKey, refreshKey }: Props) {
     return () => window.clearInterval(id)
   }, [temAtivos, carregar])
 
-  async function baixar(job: Job) {
-    setBaixando(job.job_id)
+  async function baixar(job: Job, formato: 'csv' | FormatoExport) {
+    const chave = `${job.job_id}:${formato}`
+    setBaixando(chave)
     setErro(null)
     try {
-      await baixarResultado(apiKey, job)
+      if (formato === 'csv') {
+        await baixarResultado(apiKey, job)
+      } else {
+        await baixarExportacao(apiKey, job, formato)
+      }
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Falha no download.')
     } finally {
@@ -111,9 +117,21 @@ export default function JobsPanel({ apiKey, refreshKey }: Props) {
               </div>
 
               {job.status === 'done' && (
-                <button className="secundario" disabled={baixando === job.job_id} onClick={() => void baixar(job)}>
-                  {baixando === job.job_id ? 'Baixando…' : 'Baixar resultado CSV'}
-                </button>
+                <div className="acoes">
+                  {(['csv', 'xlsx', 'pdf'] as const).map((formato) => {
+                    const chave = `${job.job_id}:${formato}`
+                    return (
+                      <button
+                        key={formato}
+                        className="secundario"
+                        disabled={baixando === chave}
+                        onClick={() => void baixar(job, formato)}
+                      >
+                        {baixando === chave ? 'Baixando…' : `Baixar ${formato.toUpperCase()}`}
+                      </button>
+                    )
+                  })}
+                </div>
               )}
             </article>
           )

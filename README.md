@@ -17,6 +17,7 @@ api/                  ← API REST (FastAPI)
   main.py
   models.py
   jobs.py             ← persistência de jobs em SQLite + métricas
+  exportacao.py       ← geração de XLSX/PDF dos resultados
   keygen.py           ← gera novas API keys (formato cnpj_...)
   routes/
     health.py         ← GET /v1/health
@@ -143,7 +144,7 @@ quando existe um build em `frontend/dist`; sem build, cai no painel legado em HT
 
 - **Login por API key** (guardada apenas no localStorage do navegador)
 - **Upload com arrastar e soltar** de CSV/XLSX/XLS, com validação do cabeçalho de CNPJ antes do envio
-- **Jobs** com barra de progresso em tempo real (polling a cada 2 s), histórico e download do CSV
+- **Jobs** com barra de progresso em tempo real (polling a cada 2 s), histórico e download do CSV ou export XLSX/PDF
 - **Consulta unitária de CNPJ** com cartão de resultado formatado
 - **Dashboard** agregando coincidências, divergências, erros e estatísticas do cache
 
@@ -200,7 +201,8 @@ Configure via variáveis de ambiente:
 | `POST` | `/v1/cruzamento/upload` | 🔑 | Upload de CSV/XLSX para processamento em background |
 | `GET` | `/v1/cruzamento/jobs` | 🔑 | Histórico de jobs (persistido — sobrevive a restart) |
 | `GET` | `/v1/cruzamento/{job_id}/status` | 🔑 | Status e progresso do job (`progresso_pct`, `processados`) |
-| `GET` | `/v1/cruzamento/{job_id}/download` | 🔑 | Download do resultado quando concluído |
+| `GET` | `/v1/cruzamento/{job_id}/download` | 🔑 | Download do resultado CSV quando concluído |
+| `GET` | `/v1/cruzamento/{job_id}/export?formato=xlsx\|pdf` | 🔑 | Export do resultado em XLSX formatado ou PDF resumido |
 | `GET` | `/v1/cache/stats` | 🔑 | Estatísticas do cache de consultas (registros, hits) |
 | `GET` | `/metrics` | 🔑* | Métricas Prometheus (`METRICS_PUBLICA=true` libera scraping interno) |
 
@@ -237,6 +239,20 @@ curl -H "X-API-Key: $API_KEY" http://localhost:8000/v1/cruzamento/abc-123/status
 
 # 3. Baixar resultado
 curl -O -H "X-API-Key: $API_KEY" http://localhost:8000/v1/cruzamento/abc-123/download
+```
+
+### Exportação de resultados
+
+Além do CSV bruto, um job concluído pode ser exportado:
+
+- `GET /v1/cruzamento/{job_id}/export?formato=xlsx` — planilha com todos os dados,
+  filtro automático, painéis congelados, cores por `STATUS_CADASTRO_FINAL` e aba **Resumo**.
+- `GET /v1/cruzamento/{job_id}/export?formato=pdf` — relatório resumido com
+  identificação do job, contagens por resultado e as primeiras divergências.
+
+```bash
+curl -O -H "X-API-Key: $API_KEY" \
+  "http://localhost:8000/v1/cruzamento/abc-123/export?formato=xlsx"
 ```
 
 ---

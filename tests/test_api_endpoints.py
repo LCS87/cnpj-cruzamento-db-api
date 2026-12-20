@@ -28,6 +28,32 @@ def client():
 
 CSV_VALIDO = b"cnpj\n11222333000181\n34028316000103\n"
 
+CSV_RESULTADO = (
+    "cnpj;Status_CNPJ_DB;Status_CNPJ_API;razao_social_API;STATUS_CADASTRO_FINAL\n"
+    "11222333000181;ATIVA;ATIVA;EMPRESA A LTDA;COINCIDE\n"
+    "34028316000103;ATIVA;BAIXADA;EMPRESA B LTDA;DIVERGENTE\n"
+)
+
+
+def _preparar_job_com_resultado(job_id: str) -> str:
+    """Cria um job concluído e o CSV de saída correspondente."""
+    import api.jobs as jobs_mod
+    from api.models import JobResponse
+
+    jobs_mod._garantir_inicializado()
+    pasta = os.environ["OUTPUT_FOLDER"]
+    os.makedirs(pasta, exist_ok=True)
+    nome = f"{job_id}_CRUZAMENTO.csv"
+    with open(os.path.join(pasta, nome), "w", encoding="utf-8") as arquivo:
+        arquivo.write(CSV_RESULTADO)
+    jobs_mod._cache[job_id] = JobResponse(
+        job_id=job_id,
+        status=JobStatus.done,
+        arquivo="entrada.csv",
+        arquivo_saida=nome,
+    )
+    return job_id
+
 
 # ---------------------------------------------------------------------------
 # Autenticação na API real
@@ -189,6 +215,30 @@ def test_listagem_de_jobs(client, monkeypatch):
     r = client.get("/v1/cruzamento/jobs", headers=CHAVE)
     assert r.status_code == 200
     assert any(j["arquivo"] == "listado.csv" for j in r.json())
+
+
+def test_export_xlsx_e_pdf(client):
+    job_id = _preparar_job_com_resultado("export-ok")
+
+    r = client.get(f"/v1/cruzamento/{job_id}/export?formato=xlsx", headers=CHAVE)
+    assert r.status_code == 200
+    assert r.content.startswith(b"PK")
+    assert "spreadsheetml" in r.headers["content-type"]
+    assert "attachment" in r.headers["content-disposition"]
+
+    r = client.get(f"/v1/cruzamento/{job_id}/export?formato=pdf", headers=CHAVE)
+    assert r.status_code == 200
+    assert r.content.startswith(b"%PDF")
+    assert r.headers["content-type"] == "application/pdf"
+
+
+def test_export_formato_invalido_e_422(client):
+    job_id = _preparar_job_com_resultado("export-422")
+    assert client.get(f"/v1/cruzamento/{job_id}/export?formato=txt", headers=CHAVE).status_code == 422
+
+
+def test_export_job_inexistente_e_404(client):
+    assert client.get("/v1/cruzamento/nao-existe/export", headers=CHAVE).status_code == 404
 
 
 # ---------------------------------------------------------------------------

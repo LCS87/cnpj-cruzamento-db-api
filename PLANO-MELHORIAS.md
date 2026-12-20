@@ -142,7 +142,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Progresso de job em tempo real (polling) — implementado via callback no processor + campos `processados`/`progresso_pct` no `JobResponse`
 - [x] UI web — **Opção A entregue**: painel HTML/CSS/JS servido pelo FastAPI em `/` (`api/web/`), com upload drag&drop, barra de progresso, estatísticas, download e consulta rápida de CNPJ
 - [x] UI web Fase 2 (SPA React + Vite/TypeScript em `frontend/`)
-- [ ] Export de relatórios (XLSX formatado / PDF resumido)
+- [x] Export de relatórios (XLSX formatado / PDF resumido)
 
 ### Fase 4 — Futuro
 - [ ] Multi-fontes de API (Invertexto + BrasilAPI + Receita WS) com fallback

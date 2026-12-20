@@ -68,17 +68,34 @@ export async function getCacheStats(apiKey: string): Promise<CacheStats> {
 }
 
 export async function baixarResultado(apiKey: string, job: Job): Promise<void> {
-  const res = await fetch(`/v1/cruzamento/${job.job_id}/download`, {
-    headers: { 'X-API-Key': apiKey },
-  })
+  await baixarArquivo(
+    apiKey,
+    `/v1/cruzamento/${job.job_id}/download`,
+    job.arquivo_saida ?? `${job.job_id}_CRUZAMENTO.csv`,
+  )
+}
+
+export type FormatoExport = 'xlsx' | 'pdf'
+
+export async function baixarExportacao(apiKey: string, job: Job, formato: FormatoExport): Promise<void> {
+  const base = (job.arquivo ?? job.job_id).replace(/\.[^.]+$/, '')
+  await baixarArquivo(
+    apiKey,
+    `/v1/cruzamento/${job.job_id}/export?formato=${formato}`,
+    `${base}_${job.job_id.slice(0, 8)}.${formato}`,
+  )
+}
+
+async function baixarArquivo(apiKey: string, url: string, nome: string): Promise<void> {
+  const res = await fetch(url, { headers: { 'X-API-Key': apiKey } })
   if (!res.ok) return lancarErro(res)
   const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
+  const objectUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  link.href = url
-  link.download = job.arquivo_saida ?? `${job.job_id}_CRUZAMENTO.csv`
+  link.href = objectUrl
+  link.download = nome
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  URL.revokeObjectURL(objectUrl)
 }
