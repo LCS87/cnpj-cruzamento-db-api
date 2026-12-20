@@ -1,9 +1,4 @@
-"""
-Rota de health check.
-
-Fase 2: inclui métricas do cache de API (entradas válidas/total) para
-observabilidade do consumo de créditos.
-"""
+"""Rotas de health check e estatísticas do cache de consultas."""
 from fastapi import APIRouter, Depends
 
 from src.config import DB_CONFIG, API_CONFIG

@@ -1,4 +1,4 @@
-"""Testes do módulo src/security.py (Fase 1 — Segurança)."""
+"""Testes do módulo src/security.py."""
 import logging
 
 import pytest

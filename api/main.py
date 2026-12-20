@@ -17,7 +17,7 @@ from .jobs import carregar_jobs_pendentes
 from .routes import cnpj, cruzamento, health, metrics
 from .web import ui as web_ui
 
-# Logging com redação de segredos + correlation-id em cada linha (Fase 3)
+# Logging com redação de segredos + correlation-id em cada linha
 setup_logging(log_level=SYSTEM_CONFIG.get('log_level', 'INFO'))
 logging.getLogger().addFilter(security.RedacaoSegredosFilter())
 
@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
     # Recupera jobs persistidos (sobrevivência a restart)
     carregar_jobs_pendentes()
 
-    # Sentry opcional (Fase 3): só ativa se SENTRY_DSN estiver definido e o
+    # Sentry opcional: só ativa se SENTRY_DSN estiver definido e o
     # pacote instalado; falha de observabilidade nunca derruba a aplicação.
     dsn = os.getenv("SENTRY_DSN", "").strip()
     if dsn:
@@ -87,7 +87,7 @@ app = FastAPI(
 
 # ---------------------------------------------------------------------------
 # Middleware de segurança: headers anti-XSS/clickjacking/sniffing
-# + correlation-id (X-Request-ID) + métricas Prometheus por rota (Fase 3)
+# + correlation-id (X-Request-ID) + métricas Prometheus por rota
 # ---------------------------------------------------------------------------
 @app.middleware("http")
 async def headers_de_seguranca(request, call_next):
@@ -146,6 +146,6 @@ app.include_router(cnpj.router, prefix="/v1", tags=["cnpj"])
 app.include_router(cruzamento.router, prefix="/v1", tags=["cruzamento"])
 app.include_router(metrics.router, tags=["observabilidade"])
 
-# Interface web (Opção A): painel estático servido na raiz
+# Interface web (SPA servida na raiz)
 app.include_router(web_ui.router)
 web_ui.montar_assets(app)

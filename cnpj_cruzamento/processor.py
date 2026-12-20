@@ -1,11 +1,9 @@
 """
 Lógica de cruzamento e comparação de dados de CNPJs.
 
-Fase 2: as consultas à API externa passaram a ser executadas por um pipeline
-assíncrono com concorrência limitada (httpx.AsyncClient + asyncio.Semaphore),
-mantendo o resultado final idêntico ao processamento sequencial. A consulta
-ao banco local continua síncrona (thread pool) para preservar a compatibilidade
-com conexões mysql-connector existentes.
+As consultas à API externa rodam em pipeline assíncrono com concorrência
+limitada (httpx.AsyncClient + asyncio.Semaphore); a consulta ao banco local
+continua síncrona.
 """
 import asyncio
 import csv

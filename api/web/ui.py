@@ -1,34 +1,42 @@
 """
-Interface web: serve a SPA React (frontend/dist) quando compilada; caso
-contrário, mantém o painel legado em HTML puro (api/web/index.html).
+Interface web: serve a SPA React compilada em frontend/dist.
 
-A SPA é opcional em desenvolvimento: `npm run build` em frontend/ gera o dist.
+Em desenvolvimento use o dev server do Vite (`cd frontend && npm run dev`).
+Sem build, a raiz retorna uma página com instruções de compilação.
 """
 import os
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 router = APIRouter()
 
 _AQUI = os.path.dirname(__file__)
 _DIST = os.path.abspath(os.path.join(_AQUI, "..", "..", "frontend", "dist"))
-_LEGADO = os.path.join(_AQUI, "index.html")
 
-
-def _index_spa() -> str:
-    return os.path.join(_DIST, "index.html")
+_FALLBACK = """<!doctype html>
+<html lang="pt-BR">
+  <head><meta charset="utf-8"><title>CNPJ Cruzamento</title></head>
+  <body style="font-family: system-ui; background:#0a1210; color:#e6f2ec; padding:40px">
+    <h1>Interface não compilada</h1>
+    <p>Compile a SPA com:</p>
+    <pre>cd frontend
+npm install
+npm run build</pre>
+    <p>Ou use o dev server: <code>npm run dev</code> (http://localhost:5173).</p>
+    <p>A documentação da API está em <a style="color:#35e0a1" href="/docs">/docs</a>.</p>
+  </body>
+</html>"""
 
 
 @router.get("/", include_in_schema=False)
 def index():
-    """Serve a SPA (se compilada) ou o painel legado."""
-    if os.path.exists(_index_spa()):
-        return FileResponse(_index_spa(), media_type="text/html")
-    if os.path.exists(_LEGADO):
-        return FileResponse(_LEGADO, media_type="text/html")
-    return {"erro": "Página não encontrada"}
+    """Serve a SPA compilada ou uma página com instruções de build."""
+    caminho = os.path.join(_DIST, "index.html")
+    if os.path.exists(caminho):
+        return FileResponse(caminho, media_type="text/html")
+    return HTMLResponse(_FALLBACK)
 
 
 def montar_assets(app):

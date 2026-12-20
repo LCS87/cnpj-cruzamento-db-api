@@ -1,6 +1,6 @@
 # cnpj-cruzamento-db-api
 
-Sistema Python para consulta e cruzamento de CNPJs entre banco de dados local (MySQL) e API externa (Invertexto). Disponível como CLI e API REST (FastAPI).
+Sistema Python para consulta e cruzamento de CNPJs entre banco de dados local (MySQL) e API externa (Invertexto). Disponível como CLI, API REST (FastAPI) e interface web (SPA React).
 
 ---
 
@@ -27,8 +27,7 @@ api/                  ← API REST (FastAPI)
     metrics.py        ← GET /metrics (Prometheus)
     tasks.py          ← tarefas Celery (worker de jobs)
   web/
-    ui.py             ← GET / (serve a SPA ou o painel legado)
-    index.html        ← painel legado (fallback sem build)
+    ui.py             ← GET / (serve a SPA compilada)
 frontend/             ← SPA React (Vite + TypeScript)
   package.json
   src/                ← componentes, cliente da API e estilos
@@ -141,8 +140,8 @@ Colunas adicionadas ao arquivo de saída:
 ## Uso — Interface Web (SPA React)
 
 A raiz (`http://localhost:8000/`) serve a **SPA React** (`frontend/`, Vite + TypeScript)
-quando existe um build em `frontend/dist`; sem build, cai no painel legado em HTML puro
-(`api/web/index.html`). Funcionalidades da SPA:
+compilada em `frontend/dist`. Sem build, `/` exibe instruções para compilar (ou use
+o dev server do Vite). Funcionalidades:
 
 - **Login por API key** (guardada apenas no localStorage do navegador)
 - **Upload com arrastar e soltar** de CSV/XLSX/XLS, com validação do cabeçalho de CNPJ antes do envio
@@ -174,7 +173,7 @@ uvicorn api.main:app --reload
 - Painel web: `http://localhost:8000/`
 - Documentação interativa: `http://localhost:8000/docs`
 
-### Autenticação (Fase 1 — Segurança)
+### Autenticação
 
 Todos os endpoints de negócio exigem o header **`X-API-Key`** (apenas `/v1/health` é público).
 Gere uma chave forte com:
@@ -190,7 +189,7 @@ Configure via variáveis de ambiente:
 | `API_KEYS` | *(vazio)* | Lista separada por vírgula das chaves aceitas — formato `[tenant:]chave` |
 | `TENANT_QUOTAS` | *(vazio)* | Cotas por tenant: `tenant=req/min:jobs/dia` (ex.: `acme=600:5000,default=60:100`) |
 | `AUTH_REQUIRED` | `true` | Desative apenas em desenvolvimento local |
-| `RATE_LIMIT_PER_MIN` | `60` | Requisições/minuto por chave+IP (`0` desativa) |
+| `RATE_LIMIT_PER_MIN` | `60` | Requisições/minuto por tenant+IP (`0` desativa) |
 | `MAX_UPLOAD_SIZE_MB` | `25` | Limite rígido de tamanho de upload |
 | `ENVIRONMENT` | `development` | Em `production`, config insegura aborta o startup |
 
@@ -206,7 +205,7 @@ Configure via variáveis de ambiente:
 
 | Método | Rota | Auth | Descrição |
 |---|---|---|---|
-| `GET` | `/` | — | Interface web (painel de cruzamento) |
+| `GET` | `/` | — | Interface web (SPA) |
 | `GET` | `/v1/health` | público | Status do sistema (DB + token API + auth) |
 | `GET` | `/v1/cnpj/{cnpj}` | 🔑 | Consulta e cruzamento de um CNPJ (valida dígitos verificadores) |
 | `POST` | `/v1/cruzamento/upload` | 🔑 | Upload de CSV/XLSX para processamento em background |
@@ -220,7 +219,7 @@ Configure via variáveis de ambiente:
 \* Todas as respostas da API incluem o header `X-Request-ID` (correlation-id),
 gerado ou propagado a cada requisição — útil para rastrear incidentes nos logs.
 
-Proteções ativas na Fase 1: sanitização anti *path traversal* no nome do arquivo,
+Proteções ativas: sanitização anti *path traversal* no nome do arquivo,
 leitura em chunks com limite de tamanho (HTTP 413), validação de extensão
 (`.csv/.xlsx/.xls`), rate limiting (HTTP 429 + `Retry-After`), verificação oficial
 de dígitos verificadores do CNPJ (módulo 11), redação de segredos em logs e
@@ -313,7 +312,7 @@ python -m pytest -v tests/test_security.py   # módulo específico
 | `tests/test_fase2_pipeline.py` | Pipeline assíncrono (httpx MockTransport): cache de API com TTL e isolamento por token, retries tenacity em 5xx/429 (e ausência de retry em 4xx), deduplicação de CNPJs, consulta DB em lote (1 round-trip) |
 | `tests/test_observabilidade.py` | Correlation-id (`X-Request-ID` gerado/propagado/único), `/metrics` com 401 sem chave e formato Prometheus válido, normalização de labels anti-cardinalidade, métricas no-op seguras, logs `LOG_FORMAT=json/text` parseáveis com request_id |
 
-### Fase 2 — desempenho no cruzamento em lote
+### Desempenho no cruzamento em lote
 
 - **Consultas paralelas à API**: o processador agrupa todas as consultas HTTP
   num pipeline `asyncio` com concorrência limitada (`API_CONCURRENCY`, padrão 5)
@@ -327,7 +326,7 @@ python -m pytest -v tests/test_security.py   # módulo específico
   `tenacity` (backoff exponencial + jitter) para falhas de rede/5xx/429; erros
   4xx (token inválido, CNPJ não encontrado) não são repetidos nem cacheados.
 
-### Multi-fontes com fallback (Fase 4)
+### Multi-fontes com fallback
 
 `API_FONTES` define a ordem de tentativa, ex.: `invertexto,brasilapi,receitaws`
 (padrão: apenas `invertexto`):
@@ -384,7 +383,7 @@ pre-commit install   # opcional: roda as checagens antes de cada commit
 
 ---
 
-## Observabilidade (Fase 3)
+## Observabilidade
 
 ### Métricas Prometheus — `GET /metrics`
 Protegido por API key por padrão (`METRICS_PUBLICA=true` libera para scraping em
@@ -460,7 +459,7 @@ A imagem roda com usuário não-root (`appuser`, uid 1000), e o `docker-compose.
 - usa um usuário MySQL não-root para a aplicação (`MYSQL_APP_USER`/`MYSQL_APP_PASSWORD`), com a senha root separada (`MYSQL_ROOT_PASSWORD`);
 - persiste `jobs.db` e `api_cache.db` no volume nomeado `app_data` (não se perdem ao recriar o container);
 - sobe também `redis` (broker) e `worker` (Celery) para processar os jobs em fila;
-- faz build multi-stage da SPA React e a serve em `/` (o painel legado só aparece sem build);
+- faz build multi-stage da SPA React e a serve em `/`;
 - usa `.dockerignore` para não copiar `.env`, `.git`, `input/`, `output_cruzamento/` e artefatos locais para a imagem.
 
 > Atenção: `docker compose down -v` apaga os volumes do banco e do estado da aplicação. Faça backup antes.

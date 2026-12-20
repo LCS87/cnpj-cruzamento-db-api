@@ -1,5 +1,5 @@
 """
-Testes da Fase 2 — pipeline assíncrono, retries (tenacity) e cache de API.
+Testes do pipeline assíncrono, retries (tenacity), cache e fallback de fontes.
 
 Estratégia: httpx.MockTransport injetado via monkeypatch nos clientes
 httpx.Client / httpx.AsyncClient — nenhum tráfego real de rede.

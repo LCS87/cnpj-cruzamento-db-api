@@ -101,7 +101,6 @@ def _carregar_tenants(
 API_KEYS_RAW, _TENANTS_POR_HASH, _TENANTS = _carregar_tenants(
     _API_KEYS_ENTRADAS, TENANT_QUOTAS_RAW
 )
-_HASHES_VALIDOS = set(_TENANTS_POR_HASH)  # compatibilidade
 
 
 def obter_tenant(nome: str) -> Tenant:

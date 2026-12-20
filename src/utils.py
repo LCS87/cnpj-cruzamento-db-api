@@ -9,7 +9,7 @@ import logging
 def setup_logging(log_level='INFO', log_file='cnpj_cruzamento.log'):
     """Configura o sistema de logging.
 
-    Com LOG_FORMAT=json (Fase 3 - observabilidade), cada linha vira um objeto
+    Com LOG_FORMAT=json, cada linha vira um objeto
     JSON com timestamp ISO, logger, nivel, mensagem, correlation-id
     (request_id) e excecao serializada - pronto para Loki/ELK/Sentry.
     Padrao: texto legivel com request_id embutido.

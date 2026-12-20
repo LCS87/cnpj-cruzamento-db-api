@@ -1,12 +1,4 @@
-"""
-Rotas de cruzamento em lote: upload, status, listagem e download.
-
-Proteções aplicadas (Fase 1 — Segurança):
-- Autenticação via header X-API-Key + rate limiting (security.verificar_api_key)
-- Sanitização do nome do arquivo enviado (anti path traversal)
-- Limite de tamanho de upload (MAX_UPLOAD_SIZE_MB) com leitura em chunks
-- Validação do caminho de download dentro de OUTPUT_FOLDER
-"""
+"""Rotas de cruzamento em lote: upload, status, listagem, download e export."""
 import os
 import logging
 import uuid

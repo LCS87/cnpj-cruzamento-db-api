@@ -1,19 +1,17 @@
-"""Testes da Interface Web servida pelo FastAPI (SPA React ou painel legado)."""
+"""Testes da interface web servida pelo FastAPI (SPA React)."""
 from fastapi.testclient import TestClient
 
 import api.web.ui as web_ui
 from api.main import app
 
 
-def test_raiz_servi_painel_legado_quando_sem_build(monkeypatch, tmp_path):
+def test_raiz_sem_build_retorna_instrucoes(monkeypatch, tmp_path):
     monkeypatch.setattr(web_ui, "_DIST", str(tmp_path / "sem-dist"))
     with TestClient(app) as client:
         r = client.get("/")
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
-        corpo = r.text
-        assert "arrastar" in corpo.lower() or "upload" in corpo.lower()
-        assert "X-API-Key" in corpo or "apiKey" in corpo or "api-key" in corpo.lower()
+        assert "npm run build" in r.text
 
 
 def test_raiz_servi_spa_quando_compilada(monkeypatch, tmp_path):

@@ -25,7 +25,7 @@ Exemplos:
                         help='Diretório de entrada (sobrescreve config)')
     parser.add_argument('--output-dir', type=str, default=None,
                         help='Diretório de saída (sobrescreve config)')
-    parser.add_argument('--version', action='version', version='%(prog)s 1.0.0')
+    parser.add_argument('--version', action='version', version='%(prog)s 1.1.0')
 
     args = parser.parse_args()
 

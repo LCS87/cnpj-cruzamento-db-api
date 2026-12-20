@@ -1,5 +1,5 @@
 """
-Testes da Fase 3 — Observabilidade:
+Testes de observabilidade:
 - correlation-id (X-Request-ID): gerado, propagado e presente nos logs
 - /metrics: protegido por API key por padrão, texto Prometheus válido
 - normalização de labels: ids dinâmicos não viram séries novas (cardinality)

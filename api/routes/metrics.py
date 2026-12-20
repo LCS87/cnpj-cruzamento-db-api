@@ -1,9 +1,7 @@
 """
-Endpoint /metrics no formato Prometheus (Fase 3 — Observabilidade).
+Endpoint /metrics no formato Prometheus.
 
-Protegido por autenticação quando `METRICS_PUBLICA=false` (padrão em produção
-é expor apenas na rede interna; aqui o default é exigir a API key, pois
-/v1/health continua sendo o probe público de liveness/readiness).
+Exige API key por padrão; `METRICS_PUBLICA=true` libera para scraping interno.
 """
 import os
 

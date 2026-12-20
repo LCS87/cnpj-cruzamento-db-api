@@ -1,5 +1,5 @@
 """
-Observabilidade (Fase 3): correlation-id + métricas Prometheus.
+Observabilidade: correlation-id + métricas Prometheus.
 
 - `CorrelationIdMiddleware`: gera/propaga um ID por requisição (header
   `X-Request-ID`), injeta no contexto de logging e devolve no response.
