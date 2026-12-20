@@ -2,22 +2,46 @@
 Módulo de conexão e consultas ao banco de dados MySQL.
 """
 import logging
+import os
+import threading
 
-from mysql.connector import Error
-import mysql.connector
+from mysql.connector import Error, pooling
 
 logger = logging.getLogger(__name__)
 
+_pool = None
+_pool_lock = threading.Lock()
+
 
 def get_db_connection(db_config: dict):
-    """Cria e retorna uma conexão com o MySQL. Retorna None em caso de falha."""
+    """
+    Obtém uma conexão do pool MySQL (criado sob demanda na primeira chamada).
+
+    `conn.close()` devolve a conexão ao pool em vez de encerrá-la. O tamanho é
+    configurável por `DB_POOL_SIZE` (padrão 5). Retorna None em caso de falha.
+    """
+    global _pool
+    if _pool is None:
+        with _pool_lock:
+            if _pool is None:
+                cfg = dict(db_config)
+                cfg.setdefault('pool_name', 'cnpj_pool')
+                cfg.setdefault('pool_size', int(os.getenv('DB_POOL_SIZE', '5')))
+                try:
+                    _pool = pooling.MySQLConnectionPool(**cfg)
+                    logger.info(f"Pool MySQL criado (tamanho={cfg['pool_size']}).")
+                except Error as e:
+                    logger.error(f"Erro ao criar pool MySQL: {e}")
+                    return None
+
     try:
-        conn = mysql.connector.connect(**db_config)
-        if conn.is_connected():
-            logger.info("Conexão com o banco de dados estabelecida.")
-            return conn
+        conn = _pool.get_connection()
     except Error as e:
-        logger.error(f"Erro ao conectar ao MySQL: {e}")
+        logger.error(f"Erro ao obter conexão do pool MySQL: {e}")
+        return None
+
+    if conn.is_connected():
+        return conn
     return None
 
 

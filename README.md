@@ -37,6 +37,8 @@ database/
 input/                ← arquivos CSV/XLSX para processar
 output_cruzamento/    ← resultados gerados
 config.yaml           ← configurações centralizadas
+alembic.ini           ← configuração das migrações
+migrations/           ← migrações versionadas do schema (Alembic)
 pyproject.toml        ← configuração de ruff e mypy
 .pre-commit-config.yaml
 .github/workflows/ci.yml  ← CI (lint, tipos, testes, build Docker)
@@ -375,3 +377,22 @@ O schema em `database/schema.sql` cria:
 - View `vw_cnpj_completo` — consulta unificada com descrições decodificadas
 
 Os dados do CNPJ (Receita Federal) podem ser obtidos em: https://dados.gov.br/dados/conjuntos-dados/cadastro-nacional-da-pessoa-juridica---cnpj
+
+As conexões MySQL são reaproveitadas via pool (`DB_POOL_SIZE`, padrão 5); `conn.close()`
+devolve a conexão ao pool em vez de encerrá-la.
+
+### Migrações (Alembic)
+
+O schema inicial está versionado em `migrations/versions/0001_schema_inicial.py`
+(equivalente ao `database/schema.sql`). O `migrations/env.py` monta a URL do banco
+a partir do `.env` (`DB_CONFIG`) — não é preciso duplicar credenciais.
+
+```bash
+alembic history                 # lista as revisões
+alembic upgrade head            # aplica migrações pendentes
+alembic revision -m "descricao"  # cria uma nova migração (manual)
+```
+
+> Para bancos que já têm o schema aplicado (inclusive o criado pelo Docker via
+> `schema.sql`), adote o baseline uma única vez com `alembic stamp head` antes de
+> usar `upgrade`.

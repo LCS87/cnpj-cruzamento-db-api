@@ -33,6 +33,9 @@ jobs:
       - name: Tipagem (mypy)
         run: mypy src api cnpj_cruzamento run.py
 
+      - name: Validar migrações (SQL offline)
+        run: alembic upgrade head --sql > /dev/null
+
       - name: Testes (pytest)
         run: python -m pytest
 

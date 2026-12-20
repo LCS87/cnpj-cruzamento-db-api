@@ -265,3 +265,41 @@ class TestDedupLoteDB:
             consultar_situacao_db(conn, c, "tabela", "sit", "mot",
                                   {"2": "ATIVA"}, {"00": "SEM MOTIVO"})
         assert contagem["lotes"] == 1, "o lote inteiro não deve ser repetido a cada linha"
+
+
+class TestPoolConexao:
+    def test_pool_e_criado_uma_vez_e_reutilizado(self, monkeypatch):
+        from cnpj_cruzamento import db as dbmod
+
+        chamadas = {"pool": 0, "get": 0}
+
+        class FakeConn:
+            def is_connected(self): return True
+            def close(self): pass
+
+        class FakePool:
+            def __init__(self, **cfg):
+                chamadas["pool"] += 1
+
+            def get_connection(self):
+                chamadas["get"] += 1
+                return FakeConn()
+
+        monkeypatch.setattr(dbmod, "_pool", None)
+        monkeypatch.setattr(dbmod.pooling, "MySQLConnectionPool", FakePool)
+
+        assert dbmod.get_db_connection({}) is not None
+        assert dbmod.get_db_connection({}) is not None
+        assert chamadas == {"pool": 1, "get": 2}
+
+    def test_falha_ao_criar_pool_retorna_none(self, monkeypatch):
+        from mysql.connector import Error
+
+        from cnpj_cruzamento import db as dbmod
+
+        def _falha(**cfg):
+            raise Error("banco indisponível")
+
+        monkeypatch.setattr(dbmod, "_pool", None)
+        monkeypatch.setattr(dbmod.pooling, "MySQLConnectionPool", _falha)
+        assert dbmod.get_db_connection({}) is None

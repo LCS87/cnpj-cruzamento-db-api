@@ -130,8 +130,8 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Celery + Redis (fila de jobs, worker no compose, `task_acks_late`)
 - [x] httpx async com concorrência limitada (`API_CONCURRENCY`) + tenacity (backoff+jitter; 4xx sem retry) — Fase 2
 - [x] Batch de consultas MySQL (query `IN` única por arquivo + cache por conexão) — Fase 2
-- [ ] Connection pooling (SQLAlchemy)
-- [ ] Migrações (Alembic) + tabela de histórico de jobs
+- [x] Connection pooling (`MySQLConnectionPool` do mysql-connector; `DB_POOL_SIZE`)
+- [x] Migrações (Alembic) + histórico de jobs no SQLite (`api/jobs.py`)
 - [x] Testes (unit + integração) — suíte pytest permanente em `tests/` (93 casos: segurança, persistência, endpoints, interface web); [x] ruff/mypy/pre-commit
 - [x] CI GitHub Actions (ruff + mypy + pytest + build da imagem + Trivy)
 
