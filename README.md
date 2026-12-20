@@ -291,6 +291,22 @@ python -m pytest -v tests/test_security.py   # módulo específico
 - **Retries reais**: `max_retries` da configuração agora é aplicado via
   `tenacity` (backoff exponencial + jitter) para falhas de rede/5xx/429; erros
   4xx (token inválido, CNPJ não encontrado) não são repetidos nem cacheados.
+
+### Multi-fontes com fallback (Fase 4)
+
+`API_FONTES` define a ordem de tentativa, ex.: `invertexto,brasilapi,receitaws`
+(padrão: apenas `invertexto`):
+
+- **Invertexto** exige `API_TOKEN` (é pulada automaticamente sem token).
+- **BrasilAPI** (`https://brasilapi.com.br/api/cnpj/v1/`) e **ReceitaWS**
+  (`https://receitaws.com.br/v1/cnpj/`) são públicas, sem token.
+- As respostas são normalizadas para os mesmos campos; o cache é isolado por
+  fonte e o primeiro resultado OK é usado. Se todas falharem, o erro agrega as
+  mensagens de cada fonte.
+
+```env
+API_FONTES=invertexto,brasilapi,receitaws
+```
 - **Batch no MySQL**: a situação cadastral é buscada em queries `IN (...)` por
   blocos de 500 CNPJs (antes: 1 round-trip por linha), com cache por conexão e
   fallback automático para consultas individuais se o lote falhar.

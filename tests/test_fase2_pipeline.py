@@ -267,6 +267,66 @@ class TestDedupLoteDB:
         assert contagem["lotes"] == 1, "o lote inteiro não deve ser repetido a cada linha"
 
 
+class TestMultiplasFontes:
+    def test_fallback_para_brasilapi(self, modulo_api, monkeypatch):
+        api_mod, _ = modulo_api
+        urls = []
+
+        def h(req):
+            urls.append(str(req.url))
+            if "fake.test" in str(req.url):
+                return httpx.Response(503, json={"message": "fora"})
+            return httpx.Response(200, json={
+                "razao_social": "EMPRESA B", "nome_fantasia": "B",
+                "descricao_situacao_cadastral": "ATIVA",
+            })
+
+        _injetar_transport(monkeypatch, h)
+        r = api_mod.consultar_cnpj_api(
+            "11222333000181", _config(fontes="invertexto,brasilapi", max_retries=1), COL_CONFIG
+        )
+        assert (r["E"], r["R"], r["S"]) == ("OK", "EMPRESA B", "ATIVA")
+        assert len(urls) == 2
+
+    def test_invertexto_sem_token_e_pulada(self, modulo_api, monkeypatch):
+        api_mod, _ = modulo_api
+        urls = []
+
+        def h(req):
+            urls.append(str(req.url))
+            return httpx.Response(200, json={
+                "razao_social": "EMPRESA B", "nome_fantasia": "",
+                "descricao_situacao_cadastral": "BAIXADA",
+            })
+
+        _injetar_transport(monkeypatch, h)
+        r = api_mod.consultar_cnpj_api(
+            "11222333000181", _config(token="", fontes="invertexto,brasilapi"), COL_CONFIG
+        )
+        assert r["E"] == "OK" and r["S"] == "BAIXADA"
+        assert len(urls) == 1 and "brasilapi" in urls[0]
+
+    def test_ordem_das_fontes_e_respeitada(self, modulo_api, monkeypatch):
+        api_mod, _ = modulo_api
+        urls = []
+
+        def h(req):
+            urls.append(str(req.url))
+            return httpx.Response(200, json={"razao_social": "X", "situacao": {"nome": "ATIVA"}})
+
+        _injetar_transport(monkeypatch, h)
+        api_mod.consultar_cnpj_api(
+            "11222333000181", _config(fontes="brasilapi,invertexto"), COL_CONFIG
+        )
+        assert "brasilapi" in urls[0]
+
+    def test_normalizacao_receitaws(self):
+        from cnpj_cruzamento.fontes import normalizar_resposta
+
+        r = normalizar_resposta("receitaws", {"nome": "EMPRESA", "fantasia": "F", "situacao": "ATIVA"})
+        assert r == {"status": "ATIVA", "razao": "EMPRESA", "fantasia": "F"}
+
+
 class TestIdentificadoresSQL:
     def test_tabela_com_caracteres_invalidos_nao_toca_no_banco(self):
         from cnpj_cruzamento.db import consultar_situacao_db

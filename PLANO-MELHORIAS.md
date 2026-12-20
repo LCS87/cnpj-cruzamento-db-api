@@ -145,7 +145,7 @@ O projeto está bem organizado em camadas (CLI, API REST, núcleo de processamen
 - [x] Export de relatórios (XLSX formatado / PDF resumido)
 
 ### Fase 4 — Futuro
-- [ ] Multi-fontes de API (Invertexto + BrasilAPI + Receita WS) com fallback
+- [x] Multi-fontes de API (Invertexto + BrasilAPI + Receita WS) com fallback
 - [ ] Webhooks ao concluir jobs
 - [ ] Multi-tenant com cotas por cliente
 - [ ] Carga dos microdados da Receita (datasets oficiais completos) com Polars

@@ -32,6 +32,10 @@ API_CONFIG: dict[str, Any] = {
     'timeout': int(os.getenv('TIMEOUT_API', 30)),
     'max_retries': int(os.getenv('MAX_RETRIES', 3)),
     'delay_between_retries': float(os.getenv('DELAY_BETWEEN_RETRIES', 1)),
+    # Ordem de tentativa das fontes externas: invertexto,brasilapi,receitaws
+    'fontes': os.getenv('API_FONTES', 'invertexto'),
+    'brasilapi_url': os.getenv('BRASILAPI_URL', 'https://brasilapi.com.br/api/cnpj/v1/'),
+    'receitaws_url': os.getenv('RECEITAWS_URL', 'https://receitaws.com.br/v1/cnpj/'),
 }
 
 # Configurações do Sistema
@@ -72,6 +76,8 @@ if not os.getenv('MAX_RETRIES') and _api_yaml.get('max_retries') is not None:
     API_CONFIG['max_retries'] = int(_api_yaml['max_retries'])
 if not os.getenv('DELAY_BETWEEN_RETRIES') and _api_yaml.get('delay_between_retries') is not None:
     API_CONFIG['delay_between_retries'] = float(_api_yaml['delay_between_retries'])
+if not os.getenv('API_FONTES') and _api_yaml.get('fontes') is not None:
+    API_CONFIG['fontes'] = _api_yaml['fontes']
 
 # Mapeamentos padrão (mantidos quando o YAML não traz a seção `mappings`)
 SITUACAO_MAP = {
