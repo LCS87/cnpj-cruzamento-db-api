@@ -32,6 +32,7 @@ def _payload(job: JobResponse) -> dict:
     return {
         "evento": _EVENTO,
         "job_id": job.job_id,
+        "tenant": job.tenant or "default",
         "status": job.status.value,
         "arquivo": job.arquivo,
         "total": job.total,

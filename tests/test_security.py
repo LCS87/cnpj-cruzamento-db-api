@@ -186,6 +186,7 @@ class RequestFalso:
     def __init__(self, headers=None, ip="10.0.0.1"):
         self.headers = headers or {}
         self.client = type("C", (), {"host": ip})()
+        self.state = type("S", (), {})()
 
 
 def test_auth_exige_header():
@@ -265,6 +266,23 @@ def test_checar_configuracao_segura_detecta_api_key_padrao(monkeypatch):
     monkeypatch.setattr(security, "API_KEYS_RAW", ["troque-esta-chave-api"])
     problemas = security.checar_configuracao_segura("SenhaForte!2026", "token-real")
     assert any("API_KEYS" in p for p in problemas)
+
+
+def test_multitenant_quotas_por_chave():
+    chaves, por_hash, por_nome = security._carregar_tenants(
+        ["acme:chave-a", "chave-b", "acme:chave-c"], "acme=10:2"
+    )
+    assert chaves == ["chave-a", "chave-b", "chave-c"]
+    assert por_nome["acme"] == security.Tenant("acme", 10, 2)
+    assert por_nome["default"].rate_limit is None
+    assert len(por_hash) == 3
+
+
+def test_rate_limiter_aceita_limite_por_tenant():
+    limiter = security.RateLimiter(5)
+    assert limiter.permitir("acme", max_por_minuto=1)
+    assert not limiter.permitir("acme", max_por_minuto=1)
+    assert limiter.permitir("outro", max_por_minuto=1)
 
 
 def test_formatar_cnpj_remove_sufixo_float_e_valida_dv():

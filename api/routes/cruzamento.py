@@ -12,7 +12,7 @@ import logging
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Depends
+from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.responses import FileResponse, Response
 
 from src.config import DB_CONFIG, API_CONFIG, SYSTEM_CONFIG, PROCESSING_CONFIG
@@ -20,7 +20,7 @@ from src.config import SITUACAO_MAP, MOTIVO_MAP, COLUMN_CONFIG, YAML_CONFIG
 from src import security
 from cnpj_cruzamento.db import get_db_connection
 from cnpj_cruzamento.processor import processar_arquivo
-from api.jobs import criar_job, atualizar_job, obter_job, listar_jobs
+from api.jobs import criar_job, atualizar_job, obter_job, listar_jobs, contar_jobs_do_dia
 from api.models import JobResponse, JobStatus
 from api.exportacao import gerar_pdf, gerar_xlsx
 from api.webhooks import enviar_webhook
@@ -111,13 +111,24 @@ def _remover_arquivo(caminho: str):
 
 
 @router.post("/cruzamento/upload", response_model=JobResponse, status_code=202)
-async def upload_arquivo(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+async def upload_arquivo(
+    request: Request, background_tasks: BackgroundTasks, file: UploadFile = File(...)
+):
     """
     Recebe um arquivo CSV ou XLSX, inicia o cruzamento em background e retorna um job_id.
 
     O nome do arquivo é sanitizado (sem componentes de caminho) e o tamanho é
-    limitado por `MAX_UPLOAD_SIZE_MB` (padrão 25 MB).
+    limitado por `MAX_UPLOAD_SIZE_MB` (padrão 25 MB). A quota diária do tenant
+    (`TENANT_QUOTAS`) é verificada antes de aceitar o job.
     """
+    tenant = security.tenant_da_requisicao(request)
+    quota = security.obter_tenant(tenant).quota_jobs_dia
+    if quota > 0 and contar_jobs_do_dia(tenant) >= quota:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Quota diária de jobs excedida para o tenant '{tenant}' (limite: {quota}).",
+        )
+
     nome_seguro = security.sanitize_filename(file.filename or "arquivo.csv")
     # Nome único no disco: dois uploads do mesmo arquivo não se sobrescrevem
     # (nem durante o processamento). O nome original fica no job para exibição.
@@ -151,7 +162,7 @@ async def upload_arquivo(background_tasks: BackgroundTasks, file: UploadFile = F
         os.remove(caminho)
         raise HTTPException(status_code=422, detail="Arquivo vazio.")
 
-    job_id = criar_job(nome_seguro)
+    job_id = criar_job(nome_seguro, tenant=tenant)
     # Import tardio: api.tasks importa este módulo (evita ciclo de import).
     from api.tasks import celery_disponivel, executar_job_task
 
@@ -173,23 +184,30 @@ def _formatar_tamanho(n: float) -> str:
 
 
 @router.get("/cruzamento/jobs", response_model=list[JobResponse])
-def listar_historico_jobs(limite: int = 50):
-    """Lista os últimos jobs (persistidos — sobrevivem a reinicializações)."""
-    return listar_jobs(limite=min(max(limite, 1), 200))
+def listar_historico_jobs(request: Request, limite: int = 50):
+    """Lista os últimos jobs do tenant (persistidos — sobrevivem a reinicializações)."""
+    return listar_jobs(
+        limite=min(max(limite, 1), 200),
+        tenant=security.tenant_da_requisicao(request),
+    )
 
 
 @router.get("/cruzamento/{job_id}/status", response_model=JobResponse)
-def status_job(job_id: str):
-    """Retorna o status atual de um job de cruzamento."""
+def status_job(job_id: str, request: Request):
+    """Retorna o status atual de um job de cruzamento do tenant."""
     job = obter_job(job_id)
-    if not job:
+    if not job or not _job_do_tenant(job, security.tenant_da_requisicao(request)):
         raise HTTPException(status_code=404, detail="Job não encontrado.")
     return job
 
 
-def _obter_job_concluido(job_id: str) -> JobResponse:
+def _job_do_tenant(job: JobResponse, tenant: str) -> bool:
+    return (job.tenant or "default") == tenant
+
+
+def _obter_job_concluido(job_id: str, tenant: str) -> JobResponse:
     job = obter_job(job_id)
-    if not job:
+    if not job or not _job_do_tenant(job, tenant):
         raise HTTPException(status_code=404, detail="Job não encontrado.")
     if job.status != JobStatus.done:
         raise HTTPException(status_code=409, detail=f"Job ainda não concluído. Status: {job.status}")
@@ -210,9 +228,10 @@ def _caminho_resultado(job: JobResponse) -> str:
 
 
 @router.get("/cruzamento/{job_id}/download")
-def download_resultado(job_id: str):
+def download_resultado(job_id: str, request: Request):
     """Faz o download do arquivo de resultado quando o job estiver concluído."""
-    caminho_saida = _caminho_resultado(_obter_job_concluido(job_id))
+    tenant = security.tenant_da_requisicao(request)
+    caminho_saida = _caminho_resultado(_obter_job_concluido(job_id, tenant))
     return FileResponse(
         path=caminho_saida,
         media_type='text/csv',
@@ -221,9 +240,10 @@ def download_resultado(job_id: str):
 
 
 @router.get("/cruzamento/{job_id}/export")
-def exportar_resultado(job_id: str, formato: Literal["xlsx", "pdf"] = "xlsx"):
+def exportar_resultado(job_id: str, request: Request, formato: Literal["xlsx", "pdf"] = "xlsx"):
     """Exporta o resultado do job em XLSX formatado ou PDF resumido."""
-    job = _obter_job_concluido(job_id)
+    tenant = security.tenant_da_requisicao(request)
+    job = _obter_job_concluido(job_id, tenant)
     caminho = _caminho_resultado(job)
 
     try:

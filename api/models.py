@@ -27,6 +27,7 @@ class CnpjResultado(BaseModel):
 class JobResponse(BaseModel):
     job_id: str
     status: JobStatus
+    tenant: Optional[str] = None
     arquivo: Optional[str] = None
     total: Optional[int] = None
     processados: int = 0

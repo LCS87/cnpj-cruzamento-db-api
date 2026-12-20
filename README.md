@@ -186,11 +186,20 @@ Configure via variáveis de ambiente:
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `API_KEYS` | *(vazio)* | Lista separada por vírgula das chaves aceitas |
+| `API_KEYS` | *(vazio)* | Lista separada por vírgula das chaves aceitas — formato `[tenant:]chave` |
+| `TENANT_QUOTAS` | *(vazio)* | Cotas por tenant: `tenant=req/min:jobs/dia` (ex.: `acme=600:5000,default=60:100`) |
 | `AUTH_REQUIRED` | `true` | Desative apenas em desenvolvimento local |
 | `RATE_LIMIT_PER_MIN` | `60` | Requisições/minuto por chave+IP (`0` desativa) |
 | `MAX_UPLOAD_SIZE_MB` | `25` | Limite rígido de tamanho de upload |
 | `ENVIRONMENT` | `development` | Em `production`, config insegura aborta o startup |
+
+#### Multi-tenant e cotas
+
+- `API_KEYS` aceita o formato `[tenant:]chave`; chaves sem prefixo pertencem ao tenant `default`.
+- `TENANT_QUOTAS` define, por tenant, requisições/minuto e jobs/dia:
+  `TENANT_QUOTAS=acme=600:5000,default=60:100` (jobs/dia omitido = ilimitado).
+- O rate limit é aplicado por tenant+IP; a quota diária de jobs é checada no upload (HTTP 429).
+- Jobs são isolados por tenant: listagem, status, download e export só enxergam os próprios jobs.
 
 ### Endpoints
 

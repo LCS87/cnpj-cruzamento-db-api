@@ -11,6 +11,7 @@ import os
 import sqlite3
 import threading
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from api.models import JobResponse, JobStatus
@@ -36,6 +37,7 @@ def _garantir_schema(conn: sqlite3.Connection):
         CREATE TABLE IF NOT EXISTS jobs (
             job_id TEXT PRIMARY KEY,
             arquivo TEXT,
+            tenant TEXT,
             status TEXT NOT NULL,
             dados TEXT NOT NULL,
             criado_em TEXT NOT NULL,
@@ -43,6 +45,10 @@ def _garantir_schema(conn: sqlite3.Connection):
         )
         """
     )
+    # Migração leve para bancos criados antes do multi-tenant.
+    colunas = {linha[1] for linha in conn.execute("PRAGMA table_info(jobs)")}
+    if "tenant" not in colunas:
+        conn.execute("ALTER TABLE jobs ADD COLUMN tenant TEXT")
     conn.commit()
 
 
@@ -74,7 +80,6 @@ def _deve_persistir_agora(job: JobResponse) -> bool:
 
 
 def _persistir(job: JobResponse):
-    from datetime import datetime, timezone
     agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
     payload = job.model_dump(exclude={"criado_em", "atualizado_em"})
     with _lock:
@@ -85,16 +90,17 @@ def _persistir(job: JobResponse):
             _garantir_schema(conn)
             conn.execute(
                 """
-                INSERT INTO jobs (job_id, arquivo, status, dados, criado_em, atualizado_em)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO jobs (job_id, arquivo, tenant, status, dados, criado_em, atualizado_em)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
                     arquivo = excluded.arquivo,
+                    tenant = excluded.tenant,
                     status = excluded.status,
                     dados = excluded.dados,
                     atualizado_em = excluded.atualizado_em
                 """,
-                (job.job_id, job.arquivo, job.status.value, json.dumps(payload),
-                 job.criado_em or agora, agora),
+                (job.job_id, job.arquivo, job.tenant or "default", job.status.value,
+                 json.dumps(payload), job.criado_em or agora, agora),
             )
             conn.commit()
         finally:
@@ -158,10 +164,10 @@ def _garantir_inicializado():
                 carregar_jobs_pendentes()
 
 
-def criar_job(arquivo: str) -> str:
+def criar_job(arquivo: str, tenant: str = "default") -> str:
     _garantir_inicializado()
     job_id = str(uuid.uuid4())
-    job = JobResponse(job_id=job_id, status=JobStatus.pending, arquivo=arquivo)
+    job = JobResponse(job_id=job_id, status=JobStatus.pending, arquivo=arquivo, tenant=tenant)
     with _lock:
         _cache[job_id] = job
         try:
@@ -226,7 +232,34 @@ def obter_job(job_id: str) -> Optional[JobResponse]:
         return _cache.get(job_id)
 
 
-def listar_jobs(limite: int = 50) -> list[JobResponse]:
+def listar_jobs(limite: int = 50, tenant: str | None = None) -> list[JobResponse]:
     _garantir_inicializado()
     with _lock:
-        return sorted(_cache.values(), key=lambda j: j.atualizado_em or "", reverse=True)[:limite]
+        jobs = list(_cache.values())
+        if tenant is not None:
+            jobs = [j for j in jobs if (j.tenant or "default") == tenant]
+        return sorted(jobs, key=lambda j: j.atualizado_em or "", reverse=True)[:limite]
+
+
+def contar_jobs_do_dia(tenant: str) -> int:
+    """Quantidade de jobs criados hoje (UTC) pelo tenant (para a quota diária)."""
+    _garantir_inicializado()
+    inicio = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00+00:00")
+    try:
+        conn = _conectar()
+        try:
+            _garantir_schema(conn)
+            linha = conn.execute(
+                "SELECT COUNT(*) FROM jobs "
+                "WHERE COALESCE(tenant, 'default') = ? AND criado_em >= ?",
+                (tenant, inicio),
+            ).fetchone()
+            return int(linha[0])
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        logger.warning(f"Falha ao contar jobs do tenant {tenant}: {e}")
+        return sum(
+            1 for j in _cache.values()
+            if (j.tenant or "default") == tenant and (j.criado_em or "") >= inicio
+        )

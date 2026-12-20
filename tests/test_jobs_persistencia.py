@@ -107,6 +107,16 @@ def test_gravacao_de_progresso_throttle_nao_perde_estado_final(tmp_path, monkeyp
     assert recuperado.progresso_pct == 100.0
 
 
+def test_listagem_e_contagem_por_tenant(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "_DB_PATH", str(tmp_path / "jobs.db"))
+    _reset_cache()
+    a = jobs.criar_job("a.csv", tenant="acme")
+    jobs.criar_job("b.csv", tenant="outro")
+    assert {j.job_id for j in jobs.listar_jobs(tenant="acme")} == {a}
+    assert jobs.contar_jobs_do_dia("acme") == 1
+    assert jobs.contar_jobs_do_dia("outro") == 1
+
+
 def test_cnpjs_sinteticos_passam_na_validacao_oficial(cnpjs_validos):
     """200 CNPJs gerados por script independente validam no algoritmo da API."""
     from src import security

@@ -260,3 +260,34 @@ def test_cnpj_valido_sem_db_e_503(client, monkeypatch):
     monkeypatch.setattr(rotas_cnpj, "get_db_connection", lambda cfg: None)
     r = client.get("/v1/cnpj/11222333000181", headers=CHAVE)
     assert r.status_code == 503
+
+
+# ---------------------------------------------------------------------------
+# Multi-tenant
+# ---------------------------------------------------------------------------
+def test_job_de_outro_tenant_nao_e_visivel(client):
+    import api.jobs as jobs_mod
+    from api.models import JobResponse
+
+    jobs_mod._garantir_inicializado()
+    jobs_mod._cache["job-outro-tenant"] = JobResponse(
+        job_id="job-outro-tenant", status=JobStatus.done, arquivo="x.csv", tenant="outro"
+    )
+    assert client.get("/v1/cruzamento/job-outro-tenant/status", headers=CHAVE).status_code == 404
+    assert client.get("/v1/cruzamento/job-outro-tenant/download", headers=CHAVE).status_code == 404
+
+
+def test_quota_diaria_de_jobs_por_tenant(client, monkeypatch):
+    import api.jobs as jobs_mod
+    from src import security
+
+    jobs_mod._garantir_inicializado()
+    jobs_mod.criar_job("existente.csv")
+    monkeypatch.setitem(security._TENANTS, "default", security.Tenant("default", 60, 1))
+
+    r = client.post(
+        "/v1/cruzamento/upload", headers=CHAVE,
+        files={"file": ("quota.csv", io.BytesIO(CSV_VALIDO), "text/csv")},
+    )
+    assert r.status_code == 429
+    assert "Quota" in r.json()["detail"]
