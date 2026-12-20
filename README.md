@@ -45,6 +45,7 @@ config.yaml           ← configurações centralizadas
 alembic.ini           ← configuração das migrações
 migrations/           ← migrações versionadas do schema (Alembic)
 pyproject.toml        ← configuração de ruff e mypy
+observability/        ← Prometheus + Grafana provisionados (perfil opcional)
 .pre-commit-config.yaml
 .github/workflows/ci.yml  ← CI (lint, tipos, testes, build Docker)
 .env.example          ← template de variáveis de ambiente
@@ -363,6 +364,21 @@ SENTRY_DSN=https://xxxx@sentry.io/123456
 SENTRY_TRACES_SAMPLE_RATE=0.1   # 0 desativa tracing; erros sempre são capturados
 ```
 Cada evento captura o `request_id` correspondente, ligando o erro à requisição exata.
+
+### Prometheus + Grafana (opcional)
+
+O `docker-compose.observability.yml` sobe Prometheus e Grafana já provisionados
+(datasource e dashboard "CNPJ Cruzamento API"):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up --build
+```
+
+- Grafana: `http://localhost:3000` (`admin` / `GRAFANA_ADMIN_PASSWORD`)
+- Prometheus: `http://localhost:9090`
+
+> Nesse perfil o `/metrics` é liberado sem API key (`METRICS_PUBLICA=true`) para o
+> scrape do Prometheus. Use apenas em ambiente confiável.
 
 ### Configuração (`.env`)
 | Variável | Padrão | Descrição |

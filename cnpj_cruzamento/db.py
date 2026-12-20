@@ -3,6 +3,7 @@ Módulo de conexão e consultas ao banco de dados MySQL.
 """
 import logging
 import os
+import re
 import threading
 
 from mysql.connector import Error, pooling
@@ -11,6 +12,15 @@ logger = logging.getLogger(__name__)
 
 _pool = None
 _pool_lock = threading.Lock()
+
+_IDENTIFICADOR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _validar_identificador(valor: str, tipo: str) -> str:
+    """Garante que tabela/coluna interpoladas no SQL sejam identificadores simples."""
+    if not isinstance(valor, str) or not _IDENTIFICADOR_RE.match(valor):
+        raise ValueError(f"{tipo} inválido para SQL: {valor!r}")
+    return valor
 
 
 def get_db_connection(db_config: dict):
@@ -57,6 +67,14 @@ def consultar_situacao_db(conn, cnpj_limpo: str, tabela: str,
     única query `IN (...)`, reduzindo drasticamente as idas ao MySQL em
     arquivos grandes (antes: 1 round-trip por linha).
     """
+    try:
+        tabela = _validar_identificador(tabela, "tabela")
+        col_situacao = _validar_identificador(col_situacao, "coluna de situação")
+        col_motivo = _validar_identificador(col_motivo, "coluna de motivo")
+    except ValueError as e:
+        logger.error(f"Configuração SQL inválida: {e}")
+        return "ERRO DE CONFIGURAÇÃO", str(e)
+
     cache = getattr(conn, '_cache_situacao', None)
     if cache is None:
         cache = {}

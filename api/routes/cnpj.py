@@ -11,6 +11,7 @@ from src.config import DB_CONFIG, API_CONFIG, COLUMN_CONFIG, SITUACAO_MAP, MOTIV
 from src import security
 from cnpj_cruzamento.db import get_db_connection, consultar_situacao_db
 from cnpj_cruzamento.api import consultar_cnpj_api
+from cnpj_cruzamento.comparacao import comparar_status
 from api.models import CnpjResultado
 
 router = APIRouter(dependencies=[Depends(security.verificar_api_key)])
@@ -55,13 +56,8 @@ def consultar_cnpj(cnpj: str):
     status_api = resultado_api.get(OUT_COLS['api_status'], '')
     erro_api = resultado_api.get(OUT_COLS['api_error'], '')
 
-    # Comparação de status
-    if status_db.upper() == status_api.upper():
-        status_final = "COINCIDE"
-    elif any(k in status_db.upper() for k in ("ERRO", "NÃO ENCONTRADO")) or "ERRO" in status_api.upper():
-        status_final = "ERRO NA CONSULTA"
-    else:
-        status_final = "DIVERGENTE"
+    # Comparação de status (mesma regra do pipeline em lote)
+    status_final = comparar_status(status_db, status_api)
 
     return CnpjResultado(
         cnpj=cnpj_limpo,

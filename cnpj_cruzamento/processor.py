@@ -8,7 +8,6 @@ ao banco local continua síncrona (thread pool) para preservar a compatibilidade
 com conexões mysql-connector existentes.
 """
 import asyncio
-import re
 import csv
 import logging
 import time
@@ -21,6 +20,7 @@ import pandas as pd
 from src.utils import formatar_cnpj, validar_cnpj
 from .db import consultar_situacao_db, preparar_lote
 from .api import consultar_cnpj_api_async
+from .comparacao import comparar_razao, comparar_status
 
 logger = logging.getLogger(__name__)
 
@@ -72,11 +72,6 @@ def _formatar_cnpj(valor) -> str | None:
     """Limpa o CNPJ e valida os dígitos verificadores (módulo 11)."""
     limpo = formatar_cnpj(valor)
     return limpo if limpo and validar_cnpj(limpo) else None
-
-
-def _normalizar_texto(valor: str) -> str:
-    """Remove acentos/pontuação e caixa para comparar razões sociais."""
-    return re.sub(r'\W+', '', valor.lower())
 
 
 def processar_arquivo(
@@ -266,29 +261,20 @@ def processar_arquivo(
         df.at[index, col_fantasia_api] = resultado_api.get(col_fantasia_api, '')
         df.at[index, col_erro_api] = resultado_api.get(col_erro_api, 'ERRO GERAL')
 
-        # Comparação de status
-        if status_db.upper() == status_api.upper():
-            df.at[index, col_status_final] = "COINCIDE"
+        # Comparação de status (regra única em cnpj_cruzamento/comparacao.py)
+        status_final = comparar_status(status_db, status_api)
+        df.at[index, col_status_final] = status_final
+        if status_final == "COINCIDE":
             stats['coincide_status'] += 1
-        elif any(k in status_db.upper() for k in ("ERRO", "NÃO ENCONTRADO")) or \
-             any(k in status_api.upper() for k in ("ERRO",)):
-            df.at[index, col_status_final] = "ERRO NA CONSULTA"
+        elif status_final == "ERRO NA CONSULTA":
             stats['erro_consulta'] += 1
         else:
-            df.at[index, col_status_final] = "DIVERGENTE"
             stats['divergente_status'] += 1
 
         # Comparação de razão social
         razao_arquivo = row.get('razao_social', '')
         razao_api = resultado_api.get(col_razao_api, '')
-        if razao_arquivo and razao_api:
-            df.at[index, col_razao_compara] = (
-                "COINCIDE"
-                if _normalizar_texto(razao_arquivo) == _normalizar_texto(razao_api)
-                else "DIVERGENTE"
-            )
-        else:
-            df.at[index, col_razao_compara] = "N/A"
+        df.at[index, col_razao_compara] = comparar_razao(razao_arquivo, razao_api)
 
     stats['tempo_segundos'] = round(time.time() - inicio, 2)
 

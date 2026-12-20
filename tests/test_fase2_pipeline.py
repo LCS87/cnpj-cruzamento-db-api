@@ -267,6 +267,19 @@ class TestDedupLoteDB:
         assert contagem["lotes"] == 1, "o lote inteiro não deve ser repetido a cada linha"
 
 
+class TestIdentificadoresSQL:
+    def test_tabela_com_caracteres_invalidos_nao_toca_no_banco(self):
+        from cnpj_cruzamento.db import consultar_situacao_db
+
+        # objeto simples: se houver qualquer acesso ao "banco", o AttributeError falha o teste
+        status, motivo = consultar_situacao_db(
+            object(), "11222333000181", "estabelecimentos; DROP TABLE x",
+            "situacao_cadastral", "motivo_situacao_cadastral", {}, {},
+        )
+        assert status == "ERRO DE CONFIGURAÇÃO"
+        assert "tabela" in motivo.lower()
+
+
 class TestPoolConexao:
     def test_pool_e_criado_uma_vez_e_reutilizado(self, monkeypatch):
         from cnpj_cruzamento import db as dbmod
